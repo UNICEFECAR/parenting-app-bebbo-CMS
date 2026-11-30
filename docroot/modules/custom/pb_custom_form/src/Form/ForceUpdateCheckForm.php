@@ -122,6 +122,36 @@ class ForceUpdateCheckForm extends FormBase {
       ) . '</b>',
     ];
 
+    // Show the store details that will be saved, so a wrong country's links
+    // can be caught before confirming.
+    // The values are shown as submitForm() will save them.
+    if ($update_type === 'app_update' && $flag === '1') {
+      [$values, $ignored] = $this->getStoreDetails();
+      $none = $this->t('(none)');
+      $details = [
+        'app_name' => $this->t('App Name / Details'),
+        'google_play_url' => $this->t('Google Play'),
+        'app_store_url' => $this->t('App Store'),
+      ];
+      $items = [];
+      foreach ($details as $name => $label) {
+        if (!empty($ignored[$name])) {
+          $value = $this->t('(not a store listing, will be ignored)');
+        }
+        else {
+          $value = $values[$name] !== '' ? $values[$name] : $none;
+        }
+        $items[] = $this->t('<strong>@label:</strong> @value', [
+          '@label' => $label,
+          '@value' => $value,
+        ]);
+      }
+      $form['app_details'] = [
+        '#theme' => 'item_list',
+        '#items' => $items,
+      ];
+    }
+
     $form['actions'] = [
       '#type' => 'actions',
     ];
@@ -150,21 +180,15 @@ class ForceUpdateCheckForm extends FormBase {
     $country_id = $request->query->get('country_id');
     $flag = $request->query->get('flag');
     $update_type = $request->query->get('update_type', 'content_update');
-    $google_play_url = trim((string) $request->query->get('google_play_url', ''));
-    $app_store_url = trim((string) $request->query->get('app_store_url', ''));
-    $app_name = trim((string) $request->query->get('app_name', ''));
-
-    // These arrive as query parameters rather than form values, so the entry
-    // form's validation guarantees nothing about what reaches the insert.
-    // Drop anything that is not a real store listing instead of storing a
-    // link the apps cannot follow.
-    if ($google_play_url !== '' && !StoreUrl::isGooglePlay($google_play_url)) {
+    [$values, $ignored] = $this->getStoreDetails();
+    $google_play_url = $values['google_play_url'];
+    $app_store_url = $values['app_store_url'];
+    $app_name = $values['app_name'];
+    if (!empty($ignored['google_play_url'])) {
       $this->messenger()->addWarning($this->t('The Google Play URL was not a store listing and has been ignored.'));
-      $google_play_url = '';
     }
-    if ($app_store_url !== '' && !StoreUrl::isAppStore($app_store_url)) {
+    if (!empty($ignored['app_store_url'])) {
       $this->messenger()->addWarning($this->t('The App Store URL was not a store listing and has been ignored.'));
-      $app_store_url = '';
     }
 
     $user = $this->entityTypeManager->getStorage('user')->load($this->currentUser->id());
@@ -183,7 +207,7 @@ class ForceUpdateCheckForm extends FormBase {
             : 'content_update',
           'google_play_url' => $google_play_url ?: NULL,
           'app_store_url' => $app_store_url ?: NULL,
-          'app_name' => $app_name !== '' ? mb_substr($app_name, 0, 512) : NULL,
+          'app_name' => $app_name !== '' ? $app_name : NULL,
         ]
       )->execute();
       drupal_flush_all_caches();
@@ -196,6 +220,40 @@ class ForceUpdateCheckForm extends FormBase {
       pb_custom_form_my_goto($path);
       $this->messenger()->addWarning($this->t('Please select a country and flag.'));
     }
+  }
+
+  /**
+   * Returns the store details from the query string as they will be saved.
+   *
+   * They arrive as query parameters rather than form values, so the entry
+   * form's validation guarantees nothing about them. Anything that is not a
+   * real store listing is dropped instead of storing a link the apps cannot
+   * follow.
+   *
+   * @return array
+   *   A list of two arrays, both keyed by google_play_url, app_store_url and
+   *   app_name: the values to save ('' when empty), and TRUE for each store
+   *   URL that was dropped.
+   */
+  protected function getStoreDetails() {
+    $request = $this->requestStack->getCurrentRequest();
+    $values = [];
+    foreach (['google_play_url', 'app_store_url', 'app_name'] as $name) {
+      $values[$name] = trim((string) $request->query->get($name, ''));
+    }
+    $values['app_name'] = mb_substr($values['app_name'], 0, 512);
+
+    $ignored = [];
+    if ($values['google_play_url'] !== '' && !StoreUrl::isGooglePlay($values['google_play_url'])) {
+      $ignored['google_play_url'] = TRUE;
+      $values['google_play_url'] = '';
+    }
+    if ($values['app_store_url'] !== '' && !StoreUrl::isAppStore($values['app_store_url'])) {
+      $ignored['app_store_url'] = TRUE;
+      $values['app_store_url'] = '';
+    }
+
+    return [$values, $ignored];
   }
 
 }

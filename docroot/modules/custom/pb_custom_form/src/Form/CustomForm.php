@@ -2,8 +2,6 @@
 
 namespace Drupal\pb_custom_form\Form;
 
-use Drupal\Core\Ajax\AjaxResponse;
-use Drupal\Core\Ajax\InvokeCommand;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormBase;
@@ -91,9 +89,6 @@ class CustomForm extends FormBase {
       '#title' => $this->t('Country'),
       '#options' => $country_group,
       '#required' => TRUE,
-      '#ajax' => [
-        'callback' => '::prefillAppUpdateFields',
-      ],
     ];
 
     if (count($country_group) === 1) {
@@ -109,9 +104,6 @@ class CustomForm extends FormBase {
         'app_update' => $this->t('Force App Update'),
       ],
       '#required' => TRUE,
-      '#ajax' => [
-        'callback' => '::prefillAppUpdateFields',
-      ],
     ];
 
     $form['flag'] = [
@@ -173,44 +165,35 @@ class CustomForm extends FormBase {
       '#button_type' => 'primary',
     ];
 
+    // Latest app_update values of each listed country, used by the browser to
+    // prefill the fields when the country or update type changes.
+    $prefill = [];
+    $country_ids = array_map('strval', array_keys($country_group));
+    if ($country_ids) {
+      $latest = $this->database->select('forcefull_check_update_api', 'l');
+      $latest->addExpression('MAX(l.id)', 'id');
+      $latest->condition('l.update_type', 'app_update');
+      $latest->condition('l.countries_id', $country_ids, 'IN');
+      $latest->groupBy('l.countries_id');
+      $records = $this->database->select('forcefull_check_update_api', 'f')
+        ->fields('f', ['countries_id', 'flag_status', 'google_play_url', 'app_store_url', 'app_name'])
+        ->condition('f.id', $latest, 'IN')
+        ->execute();
+      foreach ($records as $record) {
+        $prefill[$record->countries_id] = [
+          'flag' => (string) $record->flag_status,
+          'google_play_url' => $record->google_play_url ?? '',
+          'app_store_url' => $record->app_store_url ?? '',
+          'app_name' => $record->app_name ?? '',
+        ];
+      }
+    }
+    $form['#attached']['library'][] = 'pb_custom_form/force_update_prefill';
+    $form['#attached']['drupalSettings']['pbForceUpdatePrefill'] = $prefill;
+    // The values come from a custom table without cache tags.
+    $form['#cache']['max-age'] = 0;
+
     return $form;
-  }
-
-  /**
-   * Ajax callback: prefills the app update fields for the selected country.
-   *
-   * Uses the latest app_update record of the selected country. Does nothing
-   * unless "Force App Update" is selected.
-   */
-  public function prefillAppUpdateFields(array &$form, FormStateInterface $form_state) {
-    $response = new AjaxResponse();
-    $country_id = $form_state->getValue('country_select');
-    if ($form_state->getValue('update_type') !== 'app_update' || $country_id === NULL || $country_id === '') {
-      return $response;
-    }
-
-    $record = $this->database->select('forcefull_check_update_api', 'f')
-      ->fields('f', ['flag_status', 'google_play_url', 'app_store_url', 'app_name'])
-      ->condition('countries_id', $country_id)
-      ->condition('update_type', 'app_update')
-      ->orderBy('id', 'DESC')
-      ->range(0, 1)
-      ->execute()
-      ->fetchObject();
-
-    $values = [
-      'flag' => $record ? (string) $record->flag_status : (string) array_key_first($form['flag']['#options']),
-      'google_play_url' => $record->google_play_url ?? '',
-      'app_store_url' => $record->app_store_url ?? '',
-      'app_name' => $record->app_name ?? '',
-    ];
-    foreach ($values as $name => $value) {
-      $selector = ':input[name="' . $name . '"]';
-      $response->addCommand(new InvokeCommand($selector, 'val', [$value]));
-      $response->addCommand(new InvokeCommand($selector, 'trigger', ['change']));
-    }
-
-    return $response;
   }
 
   /**
