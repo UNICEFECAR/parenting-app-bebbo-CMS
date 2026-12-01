@@ -588,7 +588,9 @@ function _bebbo_custom_general_order_like(array $data, array $source): array {
  * body; the rest of the HTML is kept exactly as it was. For each block:
  * - Current revision: cleaned in a new revision.
  * - Pending draft (a revision newer than the current one): cleaned in a new
- *   draft, so its edits are kept and it stays the latest revision.
+ *   draft, so its edits are kept and it stays the latest revision. No new
+ *   draft is saved when any of its translations still holds the links; the
+ *   draft is reported instead.
  * - Every other revision holding the links: cleaned in place.
  * No revision is deleted. A body that still contains the links once the div
  * is cut out is left unchanged and reported, to be cleaned by hand.
@@ -661,6 +663,7 @@ function bebbo_custom_general_post_update_remove_hidden_gambling_links(): string
   $cleaned = [];
   $drafts = [];
   $skipped = [];
+  $reported = [];
   foreach ($blocks as $id => $info) {
     $block = $storage->load($id);
     $label = $block->label() . ' (id ' . $id . ')';
@@ -682,8 +685,12 @@ function bebbo_custom_general_post_update_remove_hidden_gambling_links(): string
     if ($info['latest'] > $info['current']) {
       $draft = $storage->loadRevision($info['latest']);
       assert($draft instanceof BlockContentInterface);
-      [$changed] = _bebbo_custom_general_strip_block_links($draft, $marker);
-      if ($changed || $current_saved) {
+      [$changed, $left] = _bebbo_custom_general_strip_block_links($draft, $marker);
+      foreach ($left as $langcode) {
+        $skipped[] = $label . ' [' . $langcode . '] draft revision ' . $info['latest'] . ', not saved as a new draft';
+        $reported[$info['latest'] . ':' . $langcode] = TRUE;
+      }
+      if (!$left && ($changed || $current_saved)) {
         $draft->setNewRevision(TRUE);
         $draft->isDefaultRevision(FALSE);
         $draft->setRevisionLogMessage($changed ? $log : 'Pending draft kept as the latest revision after the hidden gambling links were removed from the current revision.');
@@ -714,7 +721,9 @@ function bebbo_custom_general_post_update_remove_hidden_gambling_links(): string
     }
     $stripped = _bebbo_custom_general_strip_hidden_links((string) $row->{$column}, $marker);
     if ($stripped === NULL) {
-      $skipped[] = $where;
+      if (!isset($reported[$row->revision_id . ':' . $row->langcode])) {
+        $skipped[] = $where;
+      }
       continue;
     }
     $database->update($table)
