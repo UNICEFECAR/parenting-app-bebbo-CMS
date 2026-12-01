@@ -5,6 +5,13 @@
  * Post-update hooks for Bebbo Custom General.
  */
 
+use Drupal\block_content\BlockContentInterface;
+use Drupal\Core\Entity\RevisionableStorageInterface;
+use Drupal\Core\Entity\Sql\DefaultTableMapping;
+use Drupal\Core\Entity\Sql\SqlEntityStorageInterface;
+use Drupal\Core\File\FileExists;
+use Drupal\Core\File\FileSystemInterface;
+use Drupal\Core\Utility\UpdateException;
 use Drupal\language\Entity\ConfigurableLanguage;
 
 /**
@@ -568,4 +575,255 @@ function _bebbo_custom_general_order_like(array $data, array $source): array {
     }
   }
   return $ordered;
+}
+
+/**
+ * Remove the hidden gambling links from custom blocks.
+ *
+ * The links were removed from structure_sync.data.yml, but sites that had
+ * imported them may still hold them in a custom block body (BLOCK 9 locally).
+ * Every block revision whose body contains them is first written to a JSON
+ * file in the private file system; nothing is changed if that file cannot be
+ * written. Then only the off-screen div holding the links is cut out of each
+ * body; the rest of the HTML is kept exactly as it was. For each block:
+ * - Current revision: cleaned in a new revision.
+ * - Pending draft (a revision newer than the current one): cleaned in a new
+ *   draft, so its edits are kept and it stays the latest revision. No new
+ *   draft is saved when any of its translations still holds the links; the
+ *   draft is reported instead.
+ * - Every other revision holding the links: cleaned in place.
+ * No revision is deleted. A body that still contains the links once the div
+ * is cut out is left unchanged and reported, to be cleaned by hand.
+ */
+function bebbo_custom_general_post_update_remove_hidden_gambling_links(): string {
+  $marker = 'cafemajestic';
+  $storage = \Drupal::entityTypeManager()->getStorage('block_content');
+  assert($storage instanceof RevisionableStorageInterface && $storage instanceof SqlEntityStorageInterface);
+  $revision_ids = $storage->getQuery()
+    ->allRevisions()
+    ->accessCheck(FALSE)
+    ->condition('body.value', $marker, 'CONTAINS')
+    ->execute();
+  if (!$revision_ids) {
+    return 'No custom block contains the gambling links; nothing changed.';
+  }
+
+  // Record the original body of every affected revision.
+  $blocks = [];
+  $records = [];
+  foreach ($revision_ids as $revision_id => $id) {
+    $revision_id = (int) $revision_id;
+    if (!isset($blocks[$id])) {
+      $blocks[$id] = [
+        'current' => (int) $storage->load($id)->getRevisionId(),
+        'latest' => (int) $storage->getLatestRevisionId($id),
+      ];
+    }
+    $current = $blocks[$id]['current'];
+    $type = $revision_id === $current ? 'current' : ($revision_id < $current ? 'old' : 'draft');
+    $revision = $storage->loadRevision($revision_id);
+    assert($revision instanceof BlockContentInterface);
+    foreach (array_keys($revision->getTranslationLanguages()) as $langcode) {
+      $translation = $revision->getTranslation($langcode);
+      $item = $translation->get('body')->getValue()[0] ?? [];
+      if (stripos((string) ($item['value'] ?? ''), $marker) === FALSE) {
+        continue;
+      }
+      $records[] = [
+        'block_id' => (int) $id,
+        'block_uuid' => $revision->uuid(),
+        'block_label' => $translation->label(),
+        'revision_id' => $revision_id,
+        'revision_type' => $type,
+        'revision_created' => $revision->getRevisionCreationTime(),
+        'revision_user' => $revision->getRevisionUserId(),
+        'revision_log' => $revision->getRevisionLogMessage(),
+        'langcode' => $langcode,
+        'body' => $item,
+      ];
+    }
+  }
+
+  $file_system = \Drupal::service('file_system');
+  $directory = 'private://bebbo_custom_general';
+  if (!\Drupal::service('stream_wrapper_manager')->isValidScheme('private')
+    || !$file_system->prepareDirectory($directory, FileSystemInterface::CREATE_DIRECTORY | FileSystemInterface::MODIFY_PERMISSIONS)) {
+    throw new UpdateException('The private file system is not available, so the revisions holding the gambling links could not be recorded. Nothing changed.');
+  }
+  $site = basename(\Drupal::getContainer()->getParameter('site.path'));
+  $destination = $directory . '/gambling-links-' . $site . '-' . date('Ymd-His') . '.json';
+  try {
+    $backup = $file_system->saveData(json_encode($records, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $destination, FileExists::Error);
+  }
+  catch (\Exception $e) {
+    throw new UpdateException('The revisions holding the gambling links could not be recorded (' . $e->getMessage() . '). Nothing changed.');
+  }
+
+  $log = 'Removed hidden gambling links.';
+  $cleaned = [];
+  $drafts = [];
+  $skipped = [];
+  $reported = [];
+  foreach ($blocks as $id => $info) {
+    $block = $storage->load($id);
+    $label = $block->label() . ' (id ' . $id . ')';
+
+    [$changed, $left] = _bebbo_custom_general_strip_block_links($block, $marker);
+    foreach ($left as $langcode) {
+      $skipped[] = $label . ' [' . $langcode . '] revision ' . $info['current'];
+    }
+    $current_saved = FALSE;
+    if ($changed) {
+      $block->setNewRevision(TRUE);
+      $block->setRevisionLogMessage($log);
+      $block->save();
+      $cleaned[] = $label . ' [' . implode(', ', $changed) . ']';
+      $current_saved = TRUE;
+    }
+
+    // Keep a pending draft as the latest revision, without the links.
+    if ($info['latest'] > $info['current']) {
+      $draft = $storage->loadRevision($info['latest']);
+      assert($draft instanceof BlockContentInterface);
+      [$changed, $left] = _bebbo_custom_general_strip_block_links($draft, $marker);
+      foreach ($left as $langcode) {
+        $skipped[] = $label . ' [' . $langcode . '] draft revision ' . $info['latest'] . ', not saved as a new draft';
+        $reported[$info['latest'] . ':' . $langcode] = TRUE;
+      }
+      if (!$left && ($changed || $current_saved)) {
+        $draft->setNewRevision(TRUE);
+        $draft->isDefaultRevision(FALSE);
+        $draft->setRevisionLogMessage($changed ? $log : 'Pending draft kept as the latest revision after the hidden gambling links were removed from the current revision.');
+        $draft->save();
+        $drafts[] = $label . ' draft revision ' . $info['latest'] . ' saved as ' . $draft->getRevisionId();
+      }
+    }
+  }
+
+  // Clean every other revision still holding the links in place, in the body
+  // revision table, so no revision is deleted and nothing else changes.
+  $field = \Drupal::service('entity_field.manager')->getFieldStorageDefinitions('block_content')['body'];
+  $mapping = $storage->getTableMapping();
+  assert($mapping instanceof DefaultTableMapping);
+  $table = $mapping->getDedicatedRevisionTableName($field);
+  $column = $mapping->getFieldColumnName($field, 'value');
+  $database = \Drupal::database();
+  $rows = $database->select($table, 'b')
+    ->fields('b', ['entity_id', 'revision_id', 'langcode', 'delta', $column])
+    ->condition($column, '%' . $database->escapeLike($marker) . '%', 'LIKE')
+    ->execute();
+  $in_place = [];
+  foreach ($rows as $row) {
+    $where = 'revision ' . $row->revision_id . ' (block id ' . $row->entity_id . ') [' . $row->langcode . ']';
+    // The current revision is only left with the links when reported above.
+    if ((int) $row->revision_id === (int) $storage->load($row->entity_id)->getRevisionId()) {
+      continue;
+    }
+    $stripped = _bebbo_custom_general_strip_hidden_links((string) $row->{$column}, $marker);
+    if ($stripped === NULL) {
+      if (!isset($reported[$row->revision_id . ':' . $row->langcode])) {
+        $skipped[] = $where;
+      }
+      continue;
+    }
+    $database->update($table)
+      ->fields([$column => $stripped])
+      ->condition('revision_id', $row->revision_id)
+      ->condition('langcode', $row->langcode)
+      ->condition('delta', $row->delta)
+      ->execute();
+    $in_place[] = $where;
+  }
+  $storage->resetCache();
+
+  $messages = ['Recorded ' . count($records) . ' affected revision bodies in ' . $backup . '.'];
+  if ($cleaned) {
+    $messages[] = 'Removed the gambling links from: ' . implode(', ', $cleaned) . '.';
+  }
+  if ($drafts) {
+    $messages[] = 'Pending drafts cleaned as new drafts: ' . implode(', ', $drafts) . '.';
+  }
+  if ($in_place) {
+    $messages[] = 'Older revisions cleaned in place: ' . implode(', ', $in_place) . '.';
+  }
+  if ($skipped) {
+    $messages[] = 'Not changed, clean by hand: ' . implode(', ', $skipped) . '.';
+  }
+  return implode(' ', $messages);
+}
+
+/**
+ * Removes the hidden gambling links from each translation of a block.
+ *
+ * @param \Drupal\block_content\BlockContentInterface $block
+ *   The block revision; its translations are changed but not saved.
+ * @param string $marker
+ *   Text that only the gambling links contain.
+ *
+ * @return array
+ *   Two lists of langcodes: the translations cleaned, and the translations
+ *   that hold the links but could not be cleaned, left unchanged.
+ */
+function _bebbo_custom_general_strip_block_links(BlockContentInterface $block, string $marker): array {
+  $cleaned = [];
+  $left = [];
+  foreach (array_keys($block->getTranslationLanguages()) as $langcode) {
+    $translation = $block->getTranslation($langcode);
+    $item = $translation->get('body')->getValue()[0] ?? [];
+    $body = (string) ($item['value'] ?? '');
+    if (stripos($body, $marker) === FALSE) {
+      continue;
+    }
+    $stripped = _bebbo_custom_general_strip_hidden_links($body, $marker);
+    if ($stripped === NULL) {
+      $left[] = $langcode;
+      continue;
+    }
+    $item['value'] = $stripped;
+    $translation->set('body', [$item]);
+    $cleaned[] = $langcode;
+  }
+  return [$cleaned, $left];
+}
+
+/**
+ * Cuts the off-screen div holding the gambling links out of an HTML body.
+ *
+ * The div runs from its opening tag to its matching closing tag, counting the
+ * divs nested in it. A div is cut only when every link in it contains the
+ * marker. Everything outside it is returned exactly as it was.
+ *
+ * @param string $body
+ *   The HTML body.
+ * @param string $marker
+ *   Text that only the gambling links contain.
+ *
+ * @return string|null
+ *   The body without the div, or NULL when the links would remain.
+ */
+function _bebbo_custom_general_strip_hidden_links(string $body, string $marker): ?string {
+  $result = $body;
+  $offset = 0;
+  while (preg_match('#<div\b[^>]*left\s*:\s*-9999rem[^>]*>#i', $result, $open, PREG_OFFSET_CAPTURE, $offset)) {
+    $start = $open[0][1];
+    $end = $start + strlen($open[0][0]);
+    $depth = 1;
+    while ($depth && preg_match('#<(/?)div\b[^>]*>#i', $result, $tag, PREG_OFFSET_CAPTURE, $end)) {
+      $depth += $tag[1][0] === '/' ? -1 : 1;
+      $end = $tag[0][1] + strlen($tag[0][0]);
+    }
+    if ($depth) {
+      return NULL;
+    }
+    $segment = substr($result, $start, $end - $start);
+    preg_match_all('#\bhref\s*=\s*["\']?([^"\'\s>]+)#i', $segment, $hrefs);
+    $other = array_filter($hrefs[1], fn($href) => stripos($href, $marker) === FALSE);
+    if (!$hrefs[1] || $other) {
+      $offset = $end;
+      continue;
+    }
+    $result = substr($result, 0, $start) . substr($result, $end);
+    $offset = $start;
+  }
+  return $result === $body || stripos($result, $marker) !== FALSE ? NULL : $result;
 }
