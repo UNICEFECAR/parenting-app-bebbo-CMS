@@ -233,3 +233,5 @@ partial_list:
   - tmgmt.translator.deepl_pro
   - tmgmt.translator.google
   - tmgmt.translator.microsoft
+  - ai.settings
+  - feeds.feed_type.taxonomy_type_of_support_languag

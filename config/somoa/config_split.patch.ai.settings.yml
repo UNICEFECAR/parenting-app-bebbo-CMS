@@ -1,0 +1,6 @@
+adding: {  }
+removing:
+  default_providers:
+    text_to_image:
+      provider_id: openai
+      model_id: gpt-image-1

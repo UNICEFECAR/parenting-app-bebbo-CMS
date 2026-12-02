@@ -22,7 +22,6 @@ display:
         access:
           label: 'Last access'
           settings:
-            future_format: '@interval hence'
             past_format: '@interval ago'
         operations:
           label: Operations

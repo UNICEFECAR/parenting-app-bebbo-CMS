@@ -8,9 +8,13 @@ display:
           text: 'Assign roles'
         edit_user:
           text: 'Edit member'
+        name:
+          label: User
+        group_roles:
+          label: Roles
+        view_group_relationship:
+          text: 'Manage member'
+        edit_group_relationship:
+          text: 'Assign roles'
         dropbutton:
           label: কার্যাবলী
-      arguments:
-        gid:
-          exception:
-            title: All

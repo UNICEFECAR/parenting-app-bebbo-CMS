@@ -1,14 +1,34 @@
+label: Content
 display:
   default:
     display_title: ডিফল্ট
     display_options:
+      title: Content
       fields:
+        title:
+          label: Title
+        status:
+          label: Status
+        langcode:
+          label: ভাষা
         operations:
           label: কার্যাবলী
       exposed_form:
         options:
           submit_button: ফিল্টার
       filters:
+        title:
+          expose:
+            label: Title
+        status:
+          expose:
+            label: Status
         langcode:
           expose:
             label: ভাষা
+  page_1:
+    display_options:
+      menu:
+        title: Content
+      tab_options:
+        title: Content

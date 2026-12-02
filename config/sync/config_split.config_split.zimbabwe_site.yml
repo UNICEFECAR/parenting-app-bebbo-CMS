@@ -26,7 +26,9 @@ complete_list:
   - workflows.workflow.group_workflow
   - key.key.deepl_api_authentication_key
   - ultimate_cron.job.tmgmt_deepl_cron
-  - ai.ai_prompt.ai_translate__test_3_ai_prompt_black
+  - ai.ai_prompt.ai_translate__shona_ai_translation_prompt
+  - ai.ai_prompt.ai_translate__ndebele_ai_translation_prompt
+  - ai.ai_prompt.ai_translate__finalized_prompt_zimbabwe_shona
 partial_list:
   - gin.settings
   - system.date
@@ -85,3 +87,4 @@ partial_list:
   - tmgmt.translator.open_ai
   - tmgmt.settings
   - views.view.global_content_listing
+  - ai.settings

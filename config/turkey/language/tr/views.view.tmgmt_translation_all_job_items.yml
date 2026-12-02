@@ -1,0 +1,56 @@
+display:
+  default:
+    display_title: Master
+    display_options:
+      fields:
+        state:
+          label: State
+        label:
+          label: Label
+        type:
+          label: Type
+        source_language:
+          label: From
+        target_language:
+          label: To
+        tags_count:
+          label: Tags
+        changed:
+          label: Changed
+        operations:
+          label: Operations
+      pager:
+        options:
+          tags:
+            next: 'Next ›'
+            previous: '‹ Previous'
+            first: '« First'
+            last: 'Last »'
+          expose:
+            items_per_page_label: 'Items per page'
+            items_per_page_options_all_label: '- All -'
+            offset_label: Offset
+      exposed_form:
+        options:
+          submit_button: Apply
+          reset_button_label: Reset
+          exposed_sorts_label: 'Sort by'
+          sort_asc_label: Asc
+          sort_desc_label: Desc
+      empty:
+        area_text_custom:
+          content: "<p style=\"text-align:center\">No Data Available</p>\r\n"
+      filters:
+        state:
+          expose:
+            label: States
+          group_info:
+            label: State
+        source_language:
+          expose:
+            label: 'Source language'
+        job_type:
+          expose:
+            label: 'Job Type (Custom)'
+  page_1:
+    display_title: Page

@@ -14,24 +14,14 @@ display:
             offset_label: Offset
       exposed_form:
         options:
-          submit_button: 'Apply filters'
           reset_button_label: Reset
           exposed_sorts_label: 'Sort by'
           sort_asc_label: Asc
           sort_desc_label: Desc
-      empty:
-        area_text_custom:
-          content: 'No media available.'
       sorts:
         created:
           expose:
             label: 'Newest first'
-        name:
-          expose:
-            label: 'Name (A-Z)'
-        name_1:
-          expose:
-            label: 'Name (Z-A)'
       filters:
         status:
           expose:
