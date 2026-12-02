@@ -1,0 +1,15 @@
+adding:
+  default_providers:
+    chat:
+      model_id: gpt-6.1-sol
+    translate_text:
+      model_id: gpt-6.1-sol
+removing:
+  default_providers:
+    chat:
+      model_id: gpt-5.6-sol
+    text_to_image:
+      provider_id: openai
+      model_id: gpt-image-1
+    translate_text:
+      model_id: gpt-5.6-sol

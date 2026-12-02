@@ -11,3 +11,7 @@ display:
       empty:
         area_text_custom:
           content: "<p style=\"text-align:center\">No Data Available</p>\r\n"
+      filters:
+        job_type:
+          expose:
+            label: 'Job Type (Custom)'

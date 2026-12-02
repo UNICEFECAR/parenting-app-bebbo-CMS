@@ -2,11 +2,9 @@ display:
   default:
     display_options:
       fields:
+        status:
+          label: Status
         item_type:
           label: টাইপ
         operations:
           label: কার্যাবলী
-      arguments:
-        tltid:
-          exception:
-            title: All

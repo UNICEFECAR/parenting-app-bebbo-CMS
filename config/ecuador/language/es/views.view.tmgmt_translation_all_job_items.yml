@@ -1,0 +1,65 @@
+display:
+  default:
+    display_title: Máster
+    display_options:
+      fields:
+        state:
+          label: Estado
+        label:
+          label: Etiqueta
+        type:
+          label: Tipo
+        source_language:
+          label: Desde
+          separator: ', '
+        target_language:
+          label: Para
+          separator: ', '
+        progress:
+          label: Progreso
+        word_count:
+          label: Word
+          separator: ', '
+        tags_count:
+          label: Etiquetas
+          separator: ', '
+        changed:
+          label: Modificado
+          separator: ', '
+        operations:
+          label: Operaciones
+      pager:
+        options:
+          tags:
+            next: 'Siguiente >'
+            previous: '‹ Anterior'
+            first: '« Primero'
+            last: 'Último »'
+          expose:
+            items_per_page_label: 'Elementos por página'
+            items_per_page_options_all_label: '- Todo -'
+            offset_label: Desplazamiento
+      exposed_form:
+        options:
+          submit_button: Aplicar
+          reset_button_label: Restablecer
+          exposed_sorts_label: 'Ordenar por'
+          sort_asc_label: Asc
+          sort_desc_label: Desc
+      empty:
+        area_text_custom:
+          content: "<p style=\"text-align:center\">No Data Available</p>\r\n"
+      filters:
+        state:
+          expose:
+            label: States
+          group_info:
+            label: Estado
+        source_language:
+          expose:
+            label: 'Idioma de origen'
+        job_type:
+          expose:
+            label: 'Job Type (Custom)'
+  page_1:
+    display_title: Página

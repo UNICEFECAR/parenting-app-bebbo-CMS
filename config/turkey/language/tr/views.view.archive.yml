@@ -20,6 +20,5 @@ display:
           sort_desc_label: Desc
   block_1:
     display_title: Block
-    display_options: {  }
   page_1:
     display_title: Page

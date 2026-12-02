@@ -4,44 +4,91 @@ display:
       exposed_form:
         options:
           submit_button: ফিল্টার
+      fields:
+        title:
+          label: Title
   assigned:
     display_options:
       fields:
+        status:
+          label: Status
+        title:
+          label: Title
         target_language:
           label: To
         operations:
           label: কার্যাবলী
+      filters:
+        title:
+          expose:
+            label: Title
   closed:
     display_options:
       fields:
+        status:
+          label: Status
+        title:
+          label: Title
         target_language:
           label: To
         operations:
           label: কার্যাবলী
+      filters:
+        title:
+          expose:
+            label: Title
   completed:
     display_options:
       fields:
+        status:
+          label: Status
+        title:
+          label: Title
         target_language:
           label: To
         operations:
           label: কার্যাবলী
+      filters:
+        title:
+          expose:
+            label: Title
   pending:
     display_options:
       fields:
+        status:
+          label: Status
+        title:
+          label: Title
         target_language:
           label: To
         operations:
           label: কার্যাবলী
+      filters:
+        title:
+          expose:
+            label: Title
   rejected:
     display_options:
       fields:
+        status:
+          label: Status
+        title:
+          label: Title
         target_language:
           label: To
         operations:
           label: কার্যাবলী
+      filters:
+        title:
+          expose:
+            label: Title
   unassigned:
     display_options:
       fields:
+        status:
+          label: Status
+        title:
+          label: Title
         target_language:
           label: To
         operations:

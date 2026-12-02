@@ -3,8 +3,25 @@ display:
     display_title: ডিফল্ট
     display_options:
       fields:
+        status:
+          label: Status
+          settings:
+            format_custom_true: Active
+        roles_target_id:
+          label: Roles
         operations:
           label: কার্যাবলী
       exposed_form:
         options:
           submit_button: ফিল্টার
+      filters:
+        status:
+          group_info:
+            label: Status
+            group_items:
+              1:
+                title: Active
+  page_1:
+    display_options:
+      menu:
+        title: List

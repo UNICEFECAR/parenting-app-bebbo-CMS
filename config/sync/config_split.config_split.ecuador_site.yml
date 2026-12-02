@@ -145,6 +145,20 @@ complete_list:
   - key.key.deepl_api_authentication_key
   - ultimate_cron.job.tmgmt_deepl_cron
   - ai.ai_prompt.ai_translate__test_3_ai_prompt_black
+  - language/es/block.block.gin_breadcrumbs
+  - language/es/block.block.gin_content
+  - language/es/block.block.gin_help
+  - language/es/block.block.gin_local_actions
+  - language/es/block.block.gin_messages
+  - language/es/block.block.gin_page_title
+  - language/es/block.block.gin_primary_local_tasks
+  - language/es/block.block.gin_secondary_local_tasks
+  - language/es/email_tfa.settings
+  - language/es/views.view.ai_logs
+  - language/es/views.view.bebbo_api_challenges
+  - language/es/views.view.bebbo_api_devices
+  - language/es/views.view.bebbo_api_refresh_tokens
+  - language/es/views.view.bebbo_api_security_log
 partial_list:
   - ai_translate.settings
   - system.date
