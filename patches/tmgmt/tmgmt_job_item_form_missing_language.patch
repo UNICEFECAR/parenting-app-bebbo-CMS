@@ -1,0 +1,21 @@
+diff --git a/src/Form/JobItemForm.php b/src/Form/JobItemForm.php
+--- a/src/Form/JobItemForm.php
++++ b/src/Form/JobItemForm.php
+@@ -67,7 +67,7 @@
+     $form['info']['source_language'] = array(
+       '#type' => 'item',
+       '#title' => t('Source language'),
+-      '#markup' => $item->getJob()->getSourceLanguage()->getName(),
++      '#markup' => $item->getJob()->getSourceLanguage() ? $item->getJob()->getSourceLanguage()->getName() : $item->getJob()->getSourceLangcode(),
+       '#prefix' => '<div class="tmgmt-ui-source-language tmgmt-ui-info-item">',
+       '#suffix' => '</div>',
+     );
+@@ -75,7 +75,7 @@
+     $form['info']['target_language'] = array(
+       '#type' => 'item',
+       '#title' => t('Target language'),
+-      '#markup' => $item->getJob()->getTargetLanguage()->getName(),
++      '#markup' => $item->getJob()->getTargetLanguage() ? $item->getJob()->getTargetLanguage()->getName() : $item->getJob()->getTargetLangcode(),
+       '#prefix' => '<div class="tmgmt-ui-target-language tmgmt-ui-info-item">',
+       '#suffix' => '</div>',
+     );

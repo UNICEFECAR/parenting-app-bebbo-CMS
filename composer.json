@@ -241,7 +241,9 @@
                 "Update the Entity Author Details": "patches/tmgmt/tmgmt_revision.patch",
                 "Fix JobType grouped filter passing array to escapeLike": "patches/tmgmt/tmgmt_job_type_grouped_filter_fix.patch",
                 "Contact only the selected provider when building the job form": "patches/tmgmt/tmgmt_probe_only_selected_provider.patch",
-                "Config source: report a removed config mapper plugin as a TMGMTException instead of crashing listings": "patches/tmgmt/tmgmt_config_missing_mapper_plugin.patch"
+                "Config source: report a removed config mapper plugin as a TMGMTException instead of crashing listings": "patches/tmgmt/tmgmt_config_missing_mapper_plugin.patch",
+                "Fatal error when no second language is defined": "patches/tmgmt/tmgmt_fatal_error_when_no_second_language.patch",
+                "Job item form: show langcode when source/target language is not enabled on the site": "patches/tmgmt/tmgmt_job_item_form_missing_language.patch"
             },
             "drupal/tmgmt_memsource": {
                 "PHP 8.4: explicit nullable param in createFileTranslation": "patches/tmgmt_memsource-implicit-nullable-php84.patch"
