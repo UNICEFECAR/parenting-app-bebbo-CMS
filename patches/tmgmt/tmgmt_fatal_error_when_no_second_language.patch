@@ -1,0 +1,27 @@
+diff --git a/src/TranslatorPluginBase.php b/src/TranslatorPluginBase.php
+index a005846..5c59dcc 100644
+--- a/src/TranslatorPluginBase.php
++++ b/src/TranslatorPluginBase.php
+@@ -50,7 +50,21 @@ abstract class TranslatorPluginBase extends PluginBase implements TranslatorPlug
+       // one of the supported languages.
+       return TranslatableResult::yes();
+     }
+-    return TranslatableResult::no(t('@translator can not translate from @source to @target.', array('@translator' => $translator->label(), '@source' => $job->getSourceLanguage()->getName(), '@target' => $job->getTargetLanguage()->getName())));
++    // In case getTargetLanguage() returns null when there is no second language
++    // defined.
++    $message = t('@translator can not translate from @source if there is no second language defined.', [
++      '@translator' => $translator->label(),
++      '@source' => $job->getSourceLanguage()->getName(),
++    ]);
++    if ($job->getTargetLanguage() !== NULL) {
++      $message = t('@translator can not translate from @source to @target.',
++        [
++          '@translator' => $translator->label(),
++          '@source' => $job->getSourceLanguage()->getName(),
++          '@target' => $job->getTargetLanguage()->getName(),
++        ]);
++    }
++    return TranslatableResult::no($message);
+   }
+ 
+   /**
