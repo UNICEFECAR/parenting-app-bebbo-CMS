@@ -3,6 +3,8 @@ display:
     display_title: Default
     display_options:
       fields:
+        expires:
+          label: Истекает
         created:
           label: Created
       pager:

@@ -12,14 +12,12 @@ display:
   page:
     display_options:
       fields:
+        edit_media:
+          text: Edit
         delete_media:
           text: Delete
   widget:
     display_options:
-      arguments:
-        bundle:
-          exception:
-            title: All
       filters:
         name:
           expose:
@@ -29,10 +27,6 @@ display:
       fields:
         name:
           label: নাম
-      arguments:
-        bundle:
-          exception:
-            title: All
       filters:
         name:
           expose:

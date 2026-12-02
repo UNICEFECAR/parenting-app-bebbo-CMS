@@ -88,6 +88,15 @@ complete_list:
   - key.key.deepl_api_authentication_key
   - ultimate_cron.job.tmgmt_deepl_cron
   - ai.ai_prompt.ai_translate__test_3_ai_prompt_black
+  - language/bn/email_tfa.settings
+  - language/bn/field.field.block_content.basic.body
+  - language/bn/metatag.metatag_defaults.node
+  - language/bn/metatag.metatag_defaults.user
+  - language/bn/views.view.ai_logs
+  - language/bn/views.view.bebbo_api_challenges
+  - language/bn/views.view.bebbo_api_devices
+  - language/bn/views.view.bebbo_api_refresh_tokens
+  - language/bn/views.view.bebbo_api_security_log
 partial_list:
   - ai_translate.settings
   - system.date

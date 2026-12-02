@@ -3,7 +3,24 @@ display:
   default:
     display_title: Master
     display_options:
-      title: Feeds
+      exposed_form:
+        options:
+          submit_button: Apply
+          reset_button_label: Reset
+          exposed_sorts_label: 'Sort by'
+          sort_asc_label: Asc
+          sort_desc_label: Desc
+      pager:
+        options:
+          tags:
+            previous: '‹ previous'
+            next: 'next ›'
+            first: '« first'
+            last: 'last »'
+          expose:
+            items_per_page_label: 'Items per page'
+            items_per_page_options_all_label: '- All -'
+            offset_label: Offset
       fields:
         feeds_feed_bulk_form:
           label: 'Bulk update'
@@ -17,24 +34,6 @@ display:
           label: Güncellendi
         operations:
           label: Operations
-      pager:
-        options:
-          tags:
-            next: 'next ›'
-            previous: '‹ previous'
-            first: '« first'
-            last: 'last »'
-          expose:
-            items_per_page_label: 'Items per page'
-            items_per_page_options_all_label: '- All -'
-            offset_label: Offset
-      exposed_form:
-        options:
-          submit_button: Apply
-          reset_button_label: Reset
-          exposed_sorts_label: 'Sort by'
-          sort_asc_label: Asc
-          sort_desc_label: Desc
       filters:
         title:
           expose:
@@ -42,6 +41,7 @@ display:
         type:
           expose:
             label: Type
+      title: Feeds
   page_1:
     display_title: Page
     display_options:

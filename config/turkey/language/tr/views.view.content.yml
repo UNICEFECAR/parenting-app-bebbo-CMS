@@ -19,6 +19,8 @@ display:
             format_custom_true: Published
         changed:
           label: Güncellendi
+        langcode:
+          label: Language
         operations:
           label: Operations
       pager:

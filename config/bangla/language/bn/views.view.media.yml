@@ -5,6 +5,8 @@ display:
       fields:
         bundle:
           label: টাইপ
+        status:
+          label: Status
         operations:
           label: কার্যাবলী
       exposed_form:

@@ -1,9 +1,13 @@
 display:
   default:
-    display_title: Master
     display_options:
-      title: Members
       fields:
+        view_group_content:
+          text: 'Manage member'
+        edit_group_content:
+          text: 'Assign roles'
+        edit_user:
+          text: 'Edit member'
         name:
           label: User
         group_roles:
@@ -12,14 +16,13 @@ display:
           label: Güncellendi
         created:
           label: Joined
-        view_group_content:
+        view_group_relationship:
           text: 'Manage member'
-        edit_group_content:
+        edit_group_relationship:
           text: 'Assign roles'
-        edit_user:
-          text: 'Edit member'
         dropbutton:
           label: Operations
+      title: Members
       pager:
         options:
           tags:
@@ -40,6 +43,7 @@ display:
         gid:
           exception:
             title: All
+    display_title: Master
   page_1:
     display_title: Page
     display_options:
