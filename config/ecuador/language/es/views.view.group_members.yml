@@ -1,27 +1,11 @@
-label: 'Miembros del grupo'
 display:
   default:
-    display_title: Máster
     display_options:
-      exposed_form:
-        options:
-          submit_button: Aplicar
-          reset_button_label: Restablecer
-          exposed_sorts_label: 'Ordenar por'
-          sort_asc_label: Asc
-          sort_desc_label: Desc
-      pager:
-        options:
-          tags:
-            previous: ‹‹
-            next: ››
-            first: '« Primero'
-            last: 'Último »'
-          expose:
-            items_per_page_label: 'Elementos por página'
-            items_per_page_options_all_label: '- Todo -'
-            offset_label: Desplazamiento
       fields:
+        edit_group_content:
+          text: 'Editar miembro'
+        delete_group_content:
+          text: 'Eliminar el miembro'
         name:
           label: Usuario
           separator: ', '
@@ -34,19 +18,41 @@ display:
         created:
           label: 'se unió'
           separator: ', '
-        edit_group_content:
-          text: 'Editar miembro'
-        delete_group_content:
-          text: 'Eliminar el miembro'
+        view_group_relationship:
+          text: 'Manage member'
+        edit_group_relationship:
+          text: 'Assign roles'
+        delete_group_relationship:
+          text: 'Remove member'
         dropbutton:
           label: Operaciones
+      title: Miembros
+      pager:
+        options:
+          tags:
+            next: ››
+            previous: ‹‹
+            first: '« Primero'
+            last: 'Último »'
+          expose:
+            items_per_page_label: 'Elementos por página'
+            items_per_page_options_all_label: '- Todo -'
+            offset_label: Desplazamiento
+      exposed_form:
+        options:
+          submit_button: Aplicar
+          reset_button_label: Restablecer
+          exposed_sorts_label: 'Ordenar por'
+          sort_asc_label: Asc
+          sort_desc_label: Desc
       arguments:
         gid:
           exception:
             title: Todo(s)
-      title: Miembros
+    display_title: Máster
   page_1:
     display_title: Página
     display_options:
       menu:
         title: Miembros
+label: 'Miembros del grupo'

@@ -696,6 +696,9 @@ display:
             vid:
               alias: ''
               raw_output: false
+            name:
+              alias: ''
+              raw_output: true
       defaults:
         title: false
         group_by: false
@@ -1865,6 +1868,9 @@ display:
             vid:
               alias: ''
               raw_output: false
+            name:
+              alias: ''
+              raw_output: true
       defaults:
         title: false
         group_by: false

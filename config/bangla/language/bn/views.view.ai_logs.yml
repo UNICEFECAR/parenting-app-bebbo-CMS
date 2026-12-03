@@ -1,0 +1,22 @@
+display:
+  default:
+    display_title: ডিফল্ট
+    display_options:
+      fields:
+        bundle:
+          label: টাইপ
+        created:
+          label: Date
+        view_ai_log:
+          text: প্রদর্শন
+        edit_ai_log:
+          text: Edit
+        delete_ai_log:
+          text: Delete
+      filters:
+        bundle:
+          expose:
+            label: টাইপ
+        created_1:
+          expose:
+            label: To

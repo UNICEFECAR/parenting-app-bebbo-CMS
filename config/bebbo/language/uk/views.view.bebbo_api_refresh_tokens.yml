@@ -3,6 +3,8 @@ display:
     display_title: Базово
     display_options:
       fields:
+        expires:
+          label: 'Дійсне до'
         created:
           label: Created
       pager:

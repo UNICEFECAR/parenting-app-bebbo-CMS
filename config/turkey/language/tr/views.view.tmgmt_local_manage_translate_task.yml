@@ -2,24 +2,6 @@ display:
   default:
     display_title: Master
     display_options:
-      fields:
-        tmgmt_local_task_bulk_form:
-          label: 'Bulk update'
-        title:
-          label: Title
-        item_count:
-          label: Items
-      pager:
-        options:
-          tags:
-            next: 'Next ›'
-            previous: '‹ Previous'
-            first: '« First'
-            last: 'Last »'
-          expose:
-            items_per_page_label: 'Items per page'
-            items_per_page_options_all_label: '- All -'
-            offset_label: Offset
       exposed_form:
         options:
           submit_button: Filter
@@ -27,9 +9,29 @@ display:
           exposed_sorts_label: 'Sort by'
           sort_asc_label: Asc
           sort_desc_label: Desc
+      pager:
+        options:
+          tags:
+            previous: '‹ Previous'
+            next: 'Next ›'
+            first: '« First'
+            last: 'Last »'
+          expose:
+            items_per_page_label: 'Items per page'
+            items_per_page_options_all_label: '- All -'
+            offset_label: Offset
+      fields:
+        tmgmt_local_task_bulk_form:
+          label: 'Bulk update'
+        title:
+          label: Title
+        item_count:
+          label: Items
   assigned:
     display_title: Assigned
     display_options:
+      menu:
+        title: Assigned
       fields:
         tmgmt_local_task_bulk_form:
           label: 'Bulk update'
@@ -55,11 +57,11 @@ display:
         title:
           expose:
             label: Title
-      menu:
-        title: Assigned
   closed:
     display_title: Closed
     display_options:
+      menu:
+        title: Closed
       fields:
         tmgmt_local_task_bulk_form:
           label: 'Bulk update'
@@ -87,11 +89,11 @@ display:
         title:
           expose:
             label: Title
-      menu:
-        title: Closed
   completed:
     display_title: Completed
     display_options:
+      menu:
+        title: Completed
       fields:
         tmgmt_local_task_bulk_form:
           label: 'Bulk update'
@@ -119,11 +121,11 @@ display:
         title:
           expose:
             label: Title
-      menu:
-        title: Completed
   pending:
     display_title: Pending
     display_options:
+      menu:
+        title: Pending
       fields:
         tmgmt_local_task_bulk_form:
           label: 'Bulk update'
@@ -149,11 +151,11 @@ display:
         title:
           expose:
             label: Title
-      menu:
-        title: Pending
   rejected:
     display_title: Rejected
     display_options:
+      menu:
+        title: Rejected
       fields:
         tmgmt_local_task_bulk_form:
           label: 'Bulk update'
@@ -181,8 +183,6 @@ display:
         title:
           expose:
             label: Title
-      menu:
-        title: Rejected
   unassigned:
     display_options:
       fields:

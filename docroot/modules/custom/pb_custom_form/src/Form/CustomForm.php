@@ -2,6 +2,7 @@
 
 namespace Drupal\pb_custom_form\Form;
 
+use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
@@ -31,13 +32,23 @@ class CustomForm extends FormBase {
   protected $entityTypeManager;
 
   /**
+   * The database connection.
+   *
+   * @var \Drupal\Core\Database\Connection
+   */
+  protected $database;
+
+  /**
    * Constructs a CustomForm object.
    *
    * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entity_type_manager
    *   The entity type manager.
+   * @param \Drupal\Core\Database\Connection $database
+   *   The database connection.
    */
-  public function __construct(EntityTypeManagerInterface $entity_type_manager) {
+  public function __construct(EntityTypeManagerInterface $entity_type_manager, Connection $database) {
     $this->entityTypeManager = $entity_type_manager;
+    $this->database = $database;
   }
 
   /**
@@ -45,7 +56,8 @@ class CustomForm extends FormBase {
    */
   public static function create(ContainerInterface $container) {
     return new static(
-      $container->get('entity_type.manager')
+      $container->get('entity_type.manager'),
+      $container->get('database')
     );
   }
 
@@ -130,6 +142,19 @@ class CustomForm extends FormBase {
       ],
     ];
 
+    $form['app_name'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('App Name / Details'),
+      '#description' => $this->t('Enter the name of the new app, along with any other details.'),
+      '#maxlength' => 512,
+      '#states' => [
+        'visible' => [
+          ':input[name="update_type"]' => ['value' => 'app_update'],
+          ':input[name="flag"]' => ['value' => '1'],
+        ],
+      ],
+    ];
+
     $form['actions'] = [
       '#type' => 'actions',
     ];
@@ -139,6 +164,34 @@ class CustomForm extends FormBase {
       '#value' => $this->t('Save'),
       '#button_type' => 'primary',
     ];
+
+    // Latest app_update values of each listed country, used by the browser to
+    // prefill the fields when the country or update type changes.
+    $prefill = [];
+    $country_ids = array_map('strval', array_keys($country_group));
+    if ($country_ids) {
+      $latest = $this->database->select('forcefull_check_update_api', 'l');
+      $latest->addExpression('MAX(l.id)', 'id');
+      $latest->condition('l.update_type', 'app_update');
+      $latest->condition('l.countries_id', $country_ids, 'IN');
+      $latest->groupBy('l.countries_id');
+      $records = $this->database->select('forcefull_check_update_api', 'f')
+        ->fields('f', ['countries_id', 'flag_status', 'google_play_url', 'app_store_url', 'app_name'])
+        ->condition('f.id', $latest, 'IN')
+        ->execute();
+      foreach ($records as $record) {
+        $prefill[$record->countries_id] = [
+          'flag' => (string) $record->flag_status,
+          'google_play_url' => $record->google_play_url ?? '',
+          'app_store_url' => $record->app_store_url ?? '',
+          'app_name' => $record->app_name ?? '',
+        ];
+      }
+    }
+    $form['#attached']['library'][] = 'pb_custom_form/force_update_prefill';
+    $form['#attached']['drupalSettings']['pbForceUpdatePrefill'] = $prefill;
+    // The values come from a custom table without cache tags.
+    $form['#cache']['max-age'] = 0;
 
     return $form;
   }
@@ -177,6 +230,12 @@ class CustomForm extends FormBase {
     $update_type = $form_state->getValue('update_type');
     $google_play_url = $form_state->getValue('google_play_url') ?? '';
     $app_store_url = $form_state->getValue('app_store_url') ?? '';
+    $app_name = $form_state->getValue('app_name') ?? '';
+    // The store fields are only hidden (not cleared) when they do not apply,
+    // so prefilled values would still be submitted. Save them empty instead.
+    if ($update_type !== 'app_update' || $flag !== '1') {
+      $google_play_url = $app_store_url = $app_name = '';
+    }
     $country_label = $form['country_select']['#options'][$country_id];
 
     $query_params = http_build_query([
@@ -186,6 +245,7 @@ class CustomForm extends FormBase {
       'update_type' => $update_type,
       'google_play_url' => $google_play_url,
       'app_store_url' => $app_store_url,
+      'app_name' => $app_name,
     ]);
 
     $path = $base_url . '/forcefull-update-check?' . $query_params;
