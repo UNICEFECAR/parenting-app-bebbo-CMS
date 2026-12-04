@@ -15,6 +15,8 @@ use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Url;
+use Drupal\tmgmt\TranslatorInterface;
+use OpenAI\Exceptions\ErrorException;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\views\Plugin\views\query\QueryPluginBase;
@@ -127,6 +129,7 @@ function pb_custom_field_entity_base_field_info_alter(array &$fields, EntityType
  * @see pb_custom_field_form_views_form_tmgmt_job_items_checkout_alter()
  */
 function pb_custom_field_form_tmgmt_job_edit_form_alter(array &$form, FormStateInterface $form_state, $form_id): void {
+  $form['#validate'][] = 'pb_custom_field_tmgmt_job_openai_key_validate';
   if (!isset($form['job_items_wrapper'])) {
     return;
   }
@@ -135,6 +138,97 @@ function pb_custom_field_form_tmgmt_job_edit_form_alter(array &$form, FormStateI
     TmgmtJobItemsForm::FORM_ID,
     Html::escape(\Drupal::request()->getRequestUri())
   ));
+}
+
+/**
+ * Validation callback for tmgmt_job_edit_form.
+ *
+ * Prevents submitting a job to an AI translator that translates with OpenAI
+ * while the OpenAI API key has no value or is rejected by OpenAI, as the job
+ * items would otherwise get empty translations.
+ */
+function pb_custom_field_tmgmt_job_openai_key_validate(array &$form, FormStateInterface $form_state): void {
+  if (!isset($form['actions']['submit']) || $form_state->getTriggeringElement()['#value'] != $form['actions']['submit']['#value']) {
+    return;
+  }
+  $translator_id = $form_state->getValue('translator');
+  $translator = $translator_id ? \Drupal::entityTypeManager()->getStorage('tmgmt_translator')->load($translator_id) : NULL;
+  if (!$translator instanceof TranslatorInterface || $translator->getPluginId() !== 'ai') {
+    return;
+  }
+  $langcode = (string) $form_state->getValue('target_language');
+  if (_pb_custom_field_ai_translator_provider_id($translator, $langcode) !== 'openai') {
+    return;
+  }
+  $key_id = \Drupal::config('ai_provider_openai.settings')->get('api_key');
+  $key = $key_id ? \Drupal::service('key.repository')->getKey($key_id) : NULL;
+  $key_value = $key ? (string) $key->getKeyValue() : '';
+  $url = $key ? $key->toUrl('edit-form')->toString() : Url::fromRoute('entity.key.collection')->toString();
+  if ($key_value === '') {
+    $form_state->setErrorByName('translator', t('The OpenAI API key is not set. Please <a href=":url">add the key</a> before submitting the job to @translator.', [
+      ':url' => $url,
+      '@translator' => $translator->label(),
+    ]));
+    return;
+  }
+  // Check the key against OpenAI by listing models (no translation cost).
+  // Only an authentication failure (HTTP 401) blocks the job. Any other
+  // failure, such as a key without the models permission (HTTP 403), rate
+  // limits, timeouts or OpenAI outages, does not mean the key is invalid, so
+  // the job is submitted as before and the failure is only logged.
+  try {
+    /** @var \Drupal\ai_provider_openai\Plugin\AiProvider\OpenAiProvider $provider */
+    $provider = \Drupal::service('ai.provider')->createInstance('openai');
+    $provider->getClient($key_value)->models()->list();
+  }
+  catch (ErrorException $e) {
+    if ($e->getStatusCode() === 401) {
+      \Drupal::logger('pb_custom_field')->warning('OpenAI API key rejected: @message', ['@message' => $e->getMessage()]);
+      $form_state->setErrorByName('translator', t('The OpenAI API key is not valid. Please <a href=":url">update the key</a> before submitting the job to @translator.', [
+        ':url' => $url,
+        '@translator' => $translator->label(),
+      ]));
+      return;
+    }
+    \Drupal::logger('pb_custom_field')->notice('OpenAI API key could not be verified (HTTP @status), job submitted anyway: @message', [
+      '@status' => $e->getStatusCode(),
+      '@message' => $e->getMessage(),
+    ]);
+  }
+  catch (\Throwable $e) {
+    \Drupal::logger('pb_custom_field')->notice('OpenAI API key could not be verified, job submitted anyway: @message', ['@message' => $e->getMessage()]);
+  }
+}
+
+/**
+ * Returns the AI provider an AI TMGMT translator translates with.
+ *
+ * Follows the same selection as the ai_tmgmt translator plugin: the chat
+ * model set on the translator, or for the "AI Translate" option the provider
+ * of the translate_text operation, which ai_translate's chat translation
+ * provider resolves to a chat provider (possibly per target language).
+ *
+ * @param \Drupal\tmgmt\TranslatorInterface $translator
+ *   The translator, using the "ai" plugin.
+ * @param string $langcode
+ *   The job's target language code.
+ *
+ * @return string
+ *   The AI provider ID, or an empty string if none is configured.
+ */
+function _pb_custom_field_ai_translator_provider_id(TranslatorInterface $translator, string $langcode): string {
+  $settings = $translator->getSettings();
+  if (($settings['model_selection_type'] ?? 'ai_tmgmt') !== 'ai_translate') {
+    return explode('__', (string) ($settings['chat_model'] ?? ''), 2)[0];
+  }
+  $default = \Drupal::service('ai.provider')->getDefaultProviderForOperationType('translate_text') ?? [];
+  $provider_id = (string) ($default['provider_id'] ?? '');
+  if ($provider_id === 'chat_translation' && \Drupal::hasService('ai_translate.chat_model_resolver')) {
+    $language = $langcode !== '' ? \Drupal::languageManager()->getLanguage($langcode) : NULL;
+    $selection = \Drupal::service('ai_translate.chat_model_resolver')->resolve('', $language);
+    return $selection ? $selection->providerId : '';
+  }
+  return $provider_id;
 }
 
 /**
@@ -2272,7 +2366,7 @@ function pb_custom_field_views_pre_render(ViewExecutable $view) {
       // @phpstan-ignore-next-line
       $result->forcefull_check_update_api_flag_status = $flag_txt;
       // @phpstan-ignore-next-line
-      $result->id = $country_id;
+      $result->id = is_numeric($country_id) ? (int) $country_id : NULL;
     }
   }
   if ($view->id() == 'country_content_listing') {
