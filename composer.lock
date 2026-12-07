@@ -9171,17 +9171,17 @@
         },
         {
             "name": "drupal/tmgmt",
-            "version": "1.19.0",
+            "version": "1.20.0",
             "source": {
                 "type": "git",
                 "url": "https://git.drupalcode.org/project/tmgmt.git",
-                "reference": "8.x-1.19"
+                "reference": "8.x-1.20"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://ftp.drupal.org/files/projects/tmgmt-8.x-1.19.zip",
-                "reference": "8.x-1.19",
-                "shasum": "fb07e6aa49ebba4d7d9c85a73341f910359728ee"
+                "url": "https://ftp.drupal.org/files/projects/tmgmt-8.x-1.20.zip",
+                "reference": "8.x-1.20",
+                "shasum": "2e2cce174dba6ba011f4ab727c9c59fc13760734"
             },
             "require": {
                 "drupal/core": "^10.3 || ^11"
@@ -9195,13 +9195,14 @@
                 "drupal/tmgmt_language_combination": "*",
                 "drupal/tmgmt_local": "*",
                 "drupal/tmgmt_locale": "*",
+                "drupal/toolbar": "*",
                 "drupal/webform": "6.1.x-dev || 6.2.x-dev || 6.3.x-dev"
             },
             "type": "drupal-module",
             "extra": {
                 "drupal": {
-                    "version": "8.x-1.19",
-                    "datestamp": "1787835959",
+                    "version": "8.x-1.20",
+                    "datestamp": "1796234789",
                     "security-coverage": {
                         "status": "covered",
                         "message": "Covered by Drupal's security advisory policy"
@@ -9228,6 +9229,9 @@
             ],
             "description": "Translation Management Tool",
             "homepage": "https://www.drupal.org/project/tmgmt",
+            "keywords": [
+                "Actively maintained"
+            ],
             "support": {
                 "source": "https://git.drupalcode.org/project/tmgmt"
             }
