@@ -27,3 +27,7 @@ services:
       - '@datetime.time'
       - '@logger.factory'
       - '%site.path%'
+
+  logger.channel.bebbo_custom_general:
+    parent: logger.channel_base
+    arguments: ['bebbo_custom_general']
