@@ -7,13 +7,15 @@ use Drupal\Component\Utility\UrlHelper;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\DependencyInjection\DependencySerializationTrait;
+use Drupal\Core\Url;
 use Drupal\entity_share\EntityShareUtility;
 use Drupal\Core\Messenger\MessengerInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\TempStore\PrivateTempStoreFactory;
 use Symfony\Component\HttpFoundation\RequestStack;
-use Drupal\Core\Logger\LoggerChannelFactoryInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Drupal\entity_share_client\Service\FormHelperInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -23,6 +25,8 @@ use Drupal\entity_share_client\Service\RemoteManagerInterface;
  * Provides CSV export for Entity Share data.
  */
 class CsvExportController extends ControllerBase {
+
+  use DependencySerializationTrait;
 
   /**
    * The entity type manager.
@@ -87,8 +91,8 @@ class CsvExportController extends ControllerBase {
    *   The entity type manager.
    * @param \Drupal\entity_share_client\Service\RemoteManagerInterface $remote_manager
    *   The remote manager service.
-   * @param \Drupal\Core\Logger\LoggerChannelFactoryInterface $logger_factory
-   *   The logger factory service.
+   * @param \Psr\Log\LoggerInterface $logger
+   *   The logger channel for this module.
    * @param \Drupal\Core\Messenger\MessengerInterface $messenger
    *   The messenger service.
    * @param \Symfony\Component\HttpFoundation\RequestStack $request_stack
@@ -100,11 +104,10 @@ class CsvExportController extends ControllerBase {
    * @param \Drupal\entity_share_client\Service\FormHelperInterface $form_helper
    *   The form helper service.
    */
-  public function __construct(EntityTypeManagerInterface $entity_type_manager, RemoteManagerInterface $remote_manager, LoggerChannelFactoryInterface $logger_factory, MessengerInterface $messenger, RequestStack $request_stack, FileSystemInterface $file_system, PrivateTempStoreFactory $temp_store_factory, FormHelperInterface $form_helper) {
+  public function __construct(EntityTypeManagerInterface $entity_type_manager, RemoteManagerInterface $remote_manager, LoggerInterface $logger, MessengerInterface $messenger, RequestStack $request_stack, FileSystemInterface $file_system, PrivateTempStoreFactory $temp_store_factory, FormHelperInterface $form_helper) {
     $this->entityTypeManager = $entity_type_manager;
     $this->remoteManager = $remote_manager;
-    // Get a logger channel specific to this module.
-    $this->logger = $logger_factory->get('bebbo_custom_general');
+    $this->logger = $logger;
     $this->messenger = $messenger;
     $this->requestStack = $request_stack;
     $this->fileSystem = $file_system;
@@ -119,7 +122,7 @@ class CsvExportController extends ControllerBase {
     return new self(
       $container->get('entity_type.manager'),
       $container->get('entity_share_client.remote_manager'),
-      $container->get('logger.factory'),
+      $container->get('logger.channel.bebbo_custom_general'),
       $container->get('messenger'),
       $container->get('request_stack'),
       $container->get('file_system'),
@@ -249,7 +252,7 @@ class CsvExportController extends ControllerBase {
       batch_set($batch_builder->toArray());
 
       // Redirect to batch processing page.
-      return batch_process('bebbo_custom_general.csv_export_download');
+      return batch_process(Url::fromRoute('bebbo_custom_general.csv_export_download'));
 
     }
     catch (\Exception $e) {
@@ -772,8 +775,10 @@ class CsvExportController extends ControllerBase {
         $temp_store->set("page_data_$page", $json['data']);
 
         // Initialize CSV file if this is the first page.
-        if ($page === 1) {
-          $this->initializeCsvFile($export_params);
+        if ($page === 1 && !$this->initializeCsvFile($export_params)) {
+          $context['results']['errors'][] = $page;
+          $context['finished'] = 1;
+          return;
         }
 
         // Process and append data to CSV file.
@@ -781,13 +786,14 @@ class CsvExportController extends ControllerBase {
       }
 
       $context['message'] = $this->t('Processed page @page', ['@page' => $page]);
-      $context['finished'] = 0;
+      $context['finished'] = 1;
     }
     catch (\Exception $e) {
       $this->logger->error('Batch fetch failed for page @page: @error', [
         '@page' => $page,
         '@error' => $e->getMessage(),
       ]);
+      $context['results']['errors'][] = $page;
       $context['finished'] = 1;
     }
   }
@@ -851,7 +857,7 @@ class CsvExportController extends ControllerBase {
    *   The batch operations.
    */
   public function batchFinished($success, $results, $operations) {
-    if ($success && isset($results['csv_content']) && isset($results['filename'])) {
+    if ($success && empty($results['errors']) && isset($results['csv_content']) && isset($results['filename'])) {
       // Store the CSV content and filename in temp store for download.
       $temp_store = $this->tempStoreFactory->get('bebbo_custom_general_csv_export');
       $temp_store->set('csv_content', $results['csv_content']);
@@ -860,7 +866,16 @@ class CsvExportController extends ControllerBase {
       $this->messenger->addStatus($this->t('CSV export completed successfully. Click the download link to get your file.'));
     }
     else {
-      $this->messenger->addError($this->t('CSV export failed.'));
+      // Remove the incomplete file so it does not stay in private storage.
+      $this->cleanupTempFiles($this->tempStoreFactory->get('bebbo_custom_general_csv_export'));
+      if (!empty($results['errors'])) {
+        $this->messenger->addError($this->t('CSV export failed: page(s) @pages could not be processed. Check the logs and try again.', [
+          '@pages' => implode(', ', $results['errors']),
+        ]));
+      }
+      else {
+        $this->messenger->addError($this->t('CSV export failed.'));
+      }
     }
   }
 
@@ -898,6 +913,9 @@ class CsvExportController extends ControllerBase {
    *
    * @param array $export_params
    *   The export parameters.
+   *
+   * @return bool
+   *   TRUE if the file was created, FALSE otherwise.
    */
   protected function initializeCsvFile($export_params) {
     $temp_store = $this->tempStoreFactory->get('bebbo_custom_general_csv_export');
@@ -921,12 +939,20 @@ class CsvExportController extends ControllerBase {
       return '"' . str_replace('"', '""', $field) . '"';
     }, $headers)) . "\r\n";
 
-    // Create temporary file.
-    $temp_dir = $this->fileSystem->getTempDirectory();
+    // Create the file in private storage, which is shared by all web servers,
+    // because the batch appends to it across several requests.
+    $temp_dir = 'private://entity_share_csv_export';
     $temp_file_path = $temp_dir . '/csv_export_' . uniqid() . '.csv';
+    if (!$this->fileSystem->prepareDirectory($temp_dir, FileSystemInterface::CREATE_DIRECTORY | FileSystemInterface::MODIFY_PERMISSIONS)
+      || file_put_contents($temp_file_path, $csv_content) === FALSE) {
+      $this->logger->error('CSV export: cannot write the export file in @dir.', ['@dir' => $temp_dir]);
+      // Do not let later pages append to a file from an earlier export.
+      $temp_store->delete('csv_file_path');
+      return FALSE;
+    }
 
-    file_put_contents($temp_file_path, $csv_content);
     $temp_store->set('csv_file_path', $temp_file_path);
+    return TRUE;
   }
 
   /**
