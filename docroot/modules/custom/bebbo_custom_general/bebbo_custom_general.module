@@ -1214,3 +1214,26 @@ function bebbo_custom_general_form_tmgmt_job_item_edit_form_alter(&$form, FormSt
   }
   $form['moderation_state']['current']['#markup'] = t('Draft');
 }
+
+/**
+ * Implements hook_cron().
+ *
+ * Deletes Entity Share CSV export files older than one day. These are left in
+ * private storage when a batch export is abandoned before its download.
+ */
+function bebbo_custom_general_cron() {
+  if (!\Drupal::service('stream_wrapper_manager')->isValidScheme('private')) {
+    return;
+  }
+  $directory = 'private://entity_share_csv_export';
+  if (!is_dir($directory)) {
+    return;
+  }
+  $file_system = \Drupal::service('file_system');
+  $cutoff = \Drupal::time()->getRequestTime() - 86400;
+  foreach ($file_system->scanDirectory($directory, '/^csv_export_.*\.csv$/', ['recurse' => FALSE]) as $file) {
+    if (filemtime($file->uri) < $cutoff) {
+      $file_system->delete($file->uri);
+    }
+  }
+}
