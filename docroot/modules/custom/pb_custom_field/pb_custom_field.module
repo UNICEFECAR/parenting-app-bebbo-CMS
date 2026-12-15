@@ -344,7 +344,7 @@ function _pb_custom_field_get_user_group_languages(?AccountInterface $user = NUL
  *   The user account.
  *
  * @return array
- *   Array of language codes from user's profile or groups.
+ *   Array of language codes from user's profile and groups.
  */
 function _pb_custom_field_get_user_allowed_languages(?AccountInterface $user = NULL) {
   $current_user = \Drupal::currentUser();
@@ -370,24 +370,22 @@ function _pb_custom_field_get_user_allowed_languages(?AccountInterface $user = N
   if ($user_entity && $user_entity->hasField('allowed_languages')) {
     $user_lang_values = $user_entity->get('allowed_languages')->getValue();
     foreach ($user_lang_values as $lang) {
-      if (!empty($lang['value'])) {
-        $allowed_languages[] = $lang['value'];
+      if (!empty($lang['target_id'])) {
+        $allowed_languages[] = $lang['target_id'];
       }
     }
   }
 
-  // If user has no individual language assignment, fall back.
-  if (empty($allowed_languages)) {
-    $grps = _pb_custom_field_get_user_groups_cached($user);
+  // Add the languages of the user's country groups.
+  $grps = _pb_custom_field_get_user_groups_cached($user);
 
-    foreach ($grps as $grp) {
-      $group = $grp->getGroup();
-      if ($group && $group->hasField('field_language')) {
-        $group_languages = $group->get('field_language')->getValue();
-        foreach ($group_languages as $lang_val) {
-          if (!empty($lang_val['value'])) {
-            $allowed_languages[] = $lang_val['value'];
-          }
+  foreach ($grps as $grp) {
+    $group = $grp->getGroup();
+    if ($group && $group->hasField('field_language')) {
+      $group_languages = $group->get('field_language')->getValue();
+      foreach ($group_languages as $lang_val) {
+        if (!empty($lang_val['value'])) {
+          $allowed_languages[] = $lang_val['value'];
         }
       }
     }
@@ -1406,6 +1404,10 @@ function pb_custom_field_entity_operation_alter(array &$operations, EntityInterf
             $has_access = TRUE;
           }
 
+          // Access through a language that is only in the user's profile, not
+          // in any of the user's country groups.
+          $profile_language_only = FALSE;
+
           // Check language-based access for unassigned content.
           if (!$has_access) {
             $user_languages = _pb_custom_field_get_user_allowed_languages($current_user);
@@ -1413,6 +1415,15 @@ function pb_custom_field_entity_operation_alter(array &$operations, EntityInterf
             // Check if content is in user's allowed languages.
             if (!empty($user_languages) && in_array($entity->language()->getId(), $user_languages)) {
               $has_access = TRUE;
+
+              $group_languages = [];
+              foreach (_pb_custom_field_get_user_groups_cached($current_user) as $grp) {
+                $group = $grp->getGroup();
+                if ($group && $group->hasField('field_language')) {
+                  $group_languages = array_merge($group_languages, array_column($group->get('field_language')->getValue(), 'value'));
+                }
+              }
+              $profile_language_only = !in_array($entity->language()->getId(), $group_languages);
             }
           }
 
@@ -1454,12 +1465,14 @@ function pb_custom_field_entity_operation_alter(array &$operations, EntityInterf
               if (isset($operations['edit'])) {
                 unset($operations['edit']);
               }
-              if (isset($operations['translate'])) {
+              // Keep Translate on content reached through a profile-only
+              // language, as before profile languages were applied.
+              if (isset($operations['translate']) && !$profile_language_only) {
                 unset($operations['translate']);
               }
               return;
             }
-            if (isset($operations['translate'])) {
+            if (isset($operations['translate']) && !$profile_language_only) {
               unset($operations['translate']);
             }
           }
