@@ -2005,7 +2005,7 @@ function pb_custom_field_form_user_form_alter(&$form, FormStateInterface $form_s
 
     }
   }
-  if ($form_id == "user_form" && in_array("global_admin", $currentUser_roles)) {
+  if ($form_id == "user_form" && in_array("global_admin", $currentUser_roles) && !in_array("administrator", $currentUser_roles)) {
     if (isset($path_args[count($path_args) - 3]) && $path_args[count($path_args) - 3] == "group" && isset($path_args[count($path_args) - 1]) && $path_args[count($path_args) - 1] == "members") {
       $form['account']['roles']['#access'] = FALSE;
     }
@@ -2072,7 +2072,7 @@ function pb_custom_field_form_user_register_form_alter(&$form, &$form_state, $fo
   $currentUser_roles = \Drupal::currentUser()->getRoles();
   $current_path = substr(\Drupal::service('path.current')->getPath(), 1);
   $path_args = explode('/', $current_path);
-  if ($form_id == "user_register_form" && isset($form['account']['roles']) && in_array("global_admin", $currentUser_roles)) {
+  if ($form_id == "user_register_form" && isset($form['account']['roles']) && in_array("global_admin", $currentUser_roles) && !in_array("administrator", $currentUser_roles)) {
     if (isset($path_args[0]) && $path_args[0] == "group" && isset($path_args[4]) && $path_args[4] == "group_membership") {
       $form['account']['roles']['#access'] = FALSE;
     }
