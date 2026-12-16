@@ -2381,6 +2381,18 @@ function pb_custom_field_views_pre_render(ViewExecutable $view) {
   }
   if ($view->id() == 'country_content_listing') {
     $view->element['#attached']['library'][] = 'pb_custom_field/homepage';
+
+    // Only the country listing page needs a batch. Leave exports and blocks
+    // alone, and defer the lookup until a row actually needs an access check.
+    if ($view->current_display === 'page_5') {
+      $nids = [];
+      foreach ($view->result as $row) {
+        if (($row->_entity ?? NULL) instanceof NodeInterface) {
+          $nids[$row->_entity->id()] = TRUE;
+        }
+      }
+      \Drupal::request()?->attributes->set('_pb_custom_field_country_list_nids', $nids);
+    }
   }
 }
 
@@ -2467,11 +2479,27 @@ function _pb_custom_field_check_country_access(NodeInterface $node, AccountInter
     }
 
     // Check if node belongs to any of user's groups.
-    $entity_type_manager = \Drupal::entityTypeManager();
-    $group_content_storage = $entity_type_manager->getStorage('group_relationship');
-    $group_contents = $group_content_storage->loadByProperties([
-      'entity_id' => $node->id(),
-    ]);
+    $storage = \Drupal::entityTypeManager()->getStorage('group_relationship');
+    $nid = $node->id();
+    $attributes = \Drupal::request()?->attributes;
+    $nids = $attributes?->get('_pb_custom_field_country_list_nids', []);
+    if (isset($nids[$nid])) {
+      // Reuse relationships, never access decisions. Include empty results so
+      // unassigned rows still follow the existing language fallback.
+      $by_node = $attributes->get('_pb_custom_field_country_relationships', []);
+      if (!isset($by_node[$nid])) {
+        $ids = array_keys($nids);
+        $by_node = array_fill_keys($ids, []);
+        foreach ($storage->loadByProperties(['entity_id' => $ids]) as $relationship) {
+          $by_node[$relationship->get('entity_id')->target_id][] = $relationship;
+        }
+        $attributes->set('_pb_custom_field_country_relationships', $by_node);
+      }
+      $group_contents = $by_node[$nid];
+    }
+    else {
+      $group_contents = $storage->loadByProperties(['entity_id' => $nid]);
+    }
 
     if (empty($group_contents)) {
       return AccessResult::forbidden()->cachePerUser();
