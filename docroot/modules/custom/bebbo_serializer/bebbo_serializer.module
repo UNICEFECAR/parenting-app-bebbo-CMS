@@ -20,6 +20,17 @@ use Drupal\Core\Datetime\Element\Datetime;
 use Drupal\views\Plugin\views\query\Sql;
 
 /**
+ * Keeps the previous default article revision just for the duration of a save.
+ *
+ * @return \WeakMap<\Drupal\node\NodeInterface, \Drupal\node\NodeInterface>
+ *   The stored default revision keyed by the article being saved.
+ */
+function _bebbo_serializer_article_defaults(): \WeakMap {
+  static $defaults;
+  return $defaults ??= new \WeakMap();
+}
+
+/**
  * Implements hook_node_update().
  *
  * Expires the API listings the node appears in, per language where possible.
@@ -34,6 +45,18 @@ use Drupal\views\Plugin\views\query\Sql;
  */
 function bebbo_serializer_node_update(NodeInterface $node): void {
   $original = $node->getOriginal();
+  if ($node->bundle() === 'article') {
+    $defaults = _bebbo_serializer_article_defaults();
+    $original = $defaults[$node] ?? $original;
+    unset($defaults[$node]);
+
+    // Article and archive listings read the default revision only. Check
+    // after moderation has decided which revision is actually saved.
+    if (!$node->isDefaultRevision()) {
+      return;
+    }
+  }
+
   if ($original === NULL) {
     return;
   }
@@ -50,7 +73,10 @@ function bebbo_serializer_node_update(NodeInterface $node): void {
     return;
   }
 
-  $changed = [];
+  // Replacing a translation can remove a language without reducing the count.
+  $changed = $node->bundle() === 'article'
+    ? array_diff(array_keys($original->getTranslationLanguages()), $languages)
+    : [];
   foreach ($languages as $langcode) {
     if (!$original->hasTranslation($langcode)) {
       // A translation that did not exist before cannot have a stale fragment,
@@ -261,6 +287,15 @@ function bebbo_serializer_views_query_alter(ViewExecutable $view, QueryPluginBas
  * (drupal-media converted to img tags) for article nodes.
  */
 function bebbo_serializer_node_presave(NodeInterface $node): void {
+  // When promoting a draft, getOriginal() may be that draft. Compare against
+  // the previous default so publishing still expires the affected languages.
+  if ($node->bundle() === 'article' && $node->getOriginal()?->isDefaultRevision() === FALSE) {
+    $default = \Drupal::entityTypeManager()->getStorage('node')->loadUnchanged($node->id());
+    if ($default instanceof NodeInterface) {
+      _bebbo_serializer_article_defaults()[$node] = $default;
+    }
+  }
+
   // Auto-compute entity reference counts for course and quiz nodes.
   _bebbo_serializer_populate_number_of_modules($node);
   _bebbo_serializer_populate_number_of_questions($node);
