@@ -980,6 +980,16 @@ function pb_custom_field_form_alter(array &$form, FormStateInterface $form_state
  */
 function pb_custom_field_link_alter(&$variables) {
   $current_user = \Drupal::currentUser();
+
+  // Drupal invokes this hook for every link. Check the country menu once per
+  // account and request, including when saving a menu link renders more links.
+  $request = \Drupal::request();
+  $key = '_pb_custom_field_country_links_' . $current_user->id();
+  if (!$request || $request->attributes->has($key)) {
+    return;
+  }
+  $request->attributes->set($key, TRUE);
+
   $user_roles = $current_user->getRoles();
 
   // Early return for admins.
@@ -1008,7 +1018,7 @@ function pb_custom_field_link_alter(&$variables) {
       ]);
       $entity = reset($menu_link_parents);
       /** @var \Drupal\Core\Entity\ContentEntityInterface $entity */
-      if ($entity) {
+      if ($entity && $entity->get('link')->uri !== $group_url) {
         $entity->set('link', $group_url);
         $entity->save();
       }
@@ -1020,7 +1030,7 @@ function pb_custom_field_link_alter(&$variables) {
       ]);
       $entity = reset($menu_link_parents);
       /** @var \Drupal\Core\Entity\ContentEntityInterface $entity */
-      if ($entity) {
+      if ($entity && $entity->get('link')->uri !== $group_url) {
         $entity->set('link', $group_url);
         $entity->save();
       }
@@ -1035,7 +1045,7 @@ function pb_custom_field_link_alter(&$variables) {
       ]);
       $entity = reset($menu_link_members);
       /** @var \Drupal\Core\Entity\ContentEntityInterface $entity */
-      if ($entity) {
+      if ($entity && $entity->get('link')->uri !== $add_group_members_url) {
         $entity->set('link', $add_group_members_url);
         $entity->save();
       }
