@@ -12,3 +12,12 @@ services:
       - '@lock'
     tags:
       - { name: drush.command }
+  bebbo_custom_general.accept_openai_translations_commands:
+    class: Drupal\bebbo_custom_general\Commands\AcceptOpenAiTranslationsCommands
+    arguments:
+      - '@entity_type.manager'
+      - '@account_switcher'
+      - '%site.path%'
+      - '@logger.channel.bebbo_custom_general'
+    tags:
+      - { name: drush.command }
