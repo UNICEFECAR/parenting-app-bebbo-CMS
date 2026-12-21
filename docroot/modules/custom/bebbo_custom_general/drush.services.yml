@@ -18,5 +18,6 @@ services:
       - '@entity_type.manager'
       - '@account_switcher'
       - '%site.path%'
+      - '@logger.channel.bebbo_custom_general'
     tags:
       - { name: drush.command }

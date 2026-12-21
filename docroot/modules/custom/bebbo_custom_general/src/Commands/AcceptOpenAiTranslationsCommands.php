@@ -4,8 +4,10 @@ namespace Drupal\bebbo_custom_general\Commands;
 
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountSwitcherInterface;
+use Drupal\node\NodeInterface;
 use Drupal\tmgmt\JobItemInterface;
 use Drush\Commands\DrushCommands;
+use Psr\Log\LoggerInterface;
 
 /**
  * Drush command to accept and publish existing OpenAI ws-sm translations.
@@ -59,6 +61,13 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
   protected string $sitePath;
 
   /**
+   * The bebbo_custom_general logger channel, kept in "Recent log messages".
+   *
+   * @var \Psr\Log\LoggerInterface
+   */
+  protected LoggerInterface $channel;
+
+  /**
    * Constructs an AcceptOpenAiTranslationsCommands object.
    *
    * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entity_type_manager
@@ -67,12 +76,15 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
    *   The account switcher.
    * @param string $site_path
    *   The current site path.
+   * @param \Psr\Log\LoggerInterface $channel
+   *   The bebbo_custom_general logger channel.
    */
-  public function __construct(EntityTypeManagerInterface $entity_type_manager, AccountSwitcherInterface $account_switcher, string $site_path) {
+  public function __construct(EntityTypeManagerInterface $entity_type_manager, AccountSwitcherInterface $account_switcher, string $site_path, LoggerInterface $channel) {
     parent::__construct();
     $this->entityTypeManager = $entity_type_manager;
     $this->accountSwitcher = $account_switcher;
     $this->sitePath = $site_path;
+    $this->channel = $channel;
   }
 
   /**
@@ -87,6 +99,12 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
    * clicked "Save as completed": the TMGMT revision patch sets the node and
    * revision author from the current user. Items whose job owner is missing
    * or anonymous are skipped.
+   *
+   * Items are also skipped, and left in "needs review", when the node's ws-sm
+   * translation is already published, or when the node has more than one
+   * item in "needs review". An item that fails is logged and the run goes on
+   * with the next one. Skipped and failed items are also written to the
+   * bebbo_custom_general log channel.
    *
    * @param array $options
    *   Command options.
@@ -113,6 +131,7 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
       '@dry' => $dry_run ? 'YES' : 'NO',
     ]));
 
+    $duplicate_nids = $this->getDuplicateNodeIds($item_ids);
     $item_storage = $this->entityTypeManager->getStorage('tmgmt_job_item');
     $node_storage = $this->entityTypeManager->getStorage('node');
     $done = $skipped = $failed = 0;
@@ -123,14 +142,25 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
         $nid = $item->getItemId();
         $label = "item {$item->id()} (job {$item->getJobId()}, node $nid)";
 
-        if (!$node_storage->load($nid)) {
-          $this->logger()->warning("SKIP $label: node not found");
+        $node = $node_storage->load($nid);
+        if (!$node) {
+          $this->logSkip($label, 'node not found');
+          $skipped++;
+          continue;
+        }
+        if (isset($duplicate_nids[$nid])) {
+          $this->logSkip($label, 'the node has more than one ' . self::TARGET_LANGCODE . ' item in "needs review"');
+          $skipped++;
+          continue;
+        }
+        if ($this->hasPublishedTranslation($node)) {
+          $this->logSkip($label, 'the ' . self::TARGET_LANGCODE . ' translation is already published');
           $skipped++;
           continue;
         }
         $owner = $item->getJob()->getOwner();
         if (!$owner || $owner->isAnonymous()) {
-          $this->logger()->warning("SKIP $label: job owner missing or anonymous");
+          $this->logSkip($label, 'job owner missing or anonymous');
           $skipped++;
           continue;
         }
@@ -146,6 +176,14 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
           // Same key the review form sets when "Published" is picked.
           $item->updateData(['#moderation_state'], [self::NEW_STATE], TRUE);
           $accepted = $item->acceptTranslation();
+          $error = $accepted ? '' : $this->getErrorMessages($item);
+        }
+        catch (\Throwable $e) {
+          // The item stays in "needs review", but #moderation_state is
+          // already saved on it. An \Exception in the node save is rolled
+          // back; a PHP \Error is not, so check the node of a failed item.
+          $accepted = FALSE;
+          $error = get_class($e) . ': ' . $e->getMessage();
         }
         finally {
           $this->accountSwitcher->switchBack();
@@ -155,7 +193,9 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
           $done++;
         }
         else {
-          $this->logger()->error("FAILED $label: see the job item's messages");
+          $message = "FAILED $label: $error";
+          $this->logger()->error($message);
+          $this->channel->error('accept-openai-ws-sm: @message', ['@message' => $message]);
           $failed++;
         }
       }
@@ -193,6 +233,80 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
       ->condition('item_type', 'node')
       ->sort('tjiid')
       ->execute());
+  }
+
+  /**
+   * Returns the nodes that have more than one item to process.
+   *
+   * @param int[] $item_ids
+   *   The ids of the job items to process.
+   *
+   * @return array
+   *   Node ids as keys.
+   */
+  protected function getDuplicateNodeIds(array $item_ids): array {
+    if (!$item_ids) {
+      return [];
+    }
+    $rows = $this->entityTypeManager->getStorage('tmgmt_job_item')->getAggregateQuery()
+      ->accessCheck(FALSE)
+      ->condition('tjiid', $item_ids, 'IN')
+      ->groupBy('item_id')
+      ->aggregate('tjiid', 'COUNT')
+      ->conditionAggregate('tjiid', 'COUNT', 1, '>')
+      ->execute();
+    return array_fill_keys(array_column($rows, 'item_id'), TRUE);
+  }
+
+  /**
+   * Checks whether the node's target translation is already published.
+   *
+   * @param \Drupal\node\NodeInterface $node
+   *   The node, in its default revision.
+   *
+   * @return bool
+   *   TRUE if the target translation exists and is published.
+   */
+  protected function hasPublishedTranslation(NodeInterface $node): bool {
+    return $node->hasTranslation(self::TARGET_LANGCODE)
+      && $node->getTranslation(self::TARGET_LANGCODE)->isPublished();
+  }
+
+  /**
+   * Returns the error messages TMGMT added to a job item during this run.
+   *
+   * TMGMT dates messages with the request time, which under drush is the
+   * time the command started, so this uses getMessagesSince() as the job
+   * item review form does.
+   *
+   * @param \Drupal\tmgmt\JobItemInterface $item
+   *   The job item.
+   *
+   * @return string
+   *   The messages, or a hint to see the job item when there are none.
+   */
+  protected function getErrorMessages(JobItemInterface $item): string {
+    $messages = [];
+    foreach ($item->getMessagesSince() as $message) {
+      if ($message->getType() === 'error') {
+        $messages[] = strip_tags((string) $message->getMessage());
+      }
+    }
+    return $messages ? implode(' | ', $messages) : "see the job item's messages";
+  }
+
+  /**
+   * Logs a skipped item to drush and to the log channel.
+   *
+   * @param string $label
+   *   The item label.
+   * @param string $reason
+   *   Why it was skipped.
+   */
+  protected function logSkip(string $label, string $reason): void {
+    $message = "SKIP $label: $reason";
+    $this->logger()->warning($message);
+    $this->channel->warning('accept-openai-ws-sm: @message', ['@message' => $message]);
   }
 
 }
