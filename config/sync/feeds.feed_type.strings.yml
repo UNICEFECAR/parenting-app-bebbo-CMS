@@ -3,6 +3,7 @@ langcode: en
 status: true
 dependencies:
   config:
+    - field.field.taxonomy_term.strings.field_string_full_name
     - field.field.taxonomy_term.strings.field_unique_name
     - taxonomy.vocabulary.strings
   module:
@@ -12,6 +13,7 @@ id: strings
 description: ''
 help: ''
 import_period: -1
+import_period_per_feed: false
 fetcher: upload
 fetcher_configuration:
   allowed_extensions: 'txt csv tsv xml opml'
@@ -59,6 +61,13 @@ mappings:
       value: 1
   -
     target: name
+    map:
+      value: unique_name
+    settings:
+      language: en
+    unique: {  }
+  -
+    target: field_string_full_name
     map:
       value: name
     settings:

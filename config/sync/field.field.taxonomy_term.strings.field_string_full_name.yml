@@ -1,0 +1,24 @@
+uuid: 61371e6b-0e74-4781-867e-680a6975b766
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.taxonomy_term.field_string_full_name
+    - taxonomy.vocabulary.strings
+  module:
+    - tmgmt_content
+third_party_settings:
+  tmgmt_content:
+    excluded: false
+id: taxonomy_term.strings.field_string_full_name
+field_name: field_string_full_name
+entity_type: taxonomy_term
+bundle: strings
+label: 'Full Name'
+description: ''
+required: false
+translatable: true
+default_value: {  }
+default_value_callback: ''
+settings: {  }
+field_type: string_long

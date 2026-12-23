@@ -4,6 +4,7 @@ status: true
 dependencies:
   config:
     - field.field.taxonomy_term.strings.feeds_item
+    - field.field.taxonomy_term.strings.field_string_full_name
     - field.field.taxonomy_term.strings.field_unique_name
     - taxonomy.vocabulary.strings
   module:
@@ -13,6 +14,14 @@ targetEntityType: taxonomy_term
 bundle: strings
 mode: default
 content:
+  field_string_full_name:
+    type: string_textarea
+    weight: 6
+    region: content
+    settings:
+      rows: 5
+      placeholder: ''
+    third_party_settings: {  }
   field_unique_name:
     type: string_textfield
     weight: 2
