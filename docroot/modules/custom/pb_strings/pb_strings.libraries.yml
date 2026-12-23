@@ -1,0 +1,15 @@
+overview_search:
+  css:
+    theme:
+      css/strings-overview-search.css: {}
+
+bulk_delete:
+  css:
+    theme:
+      css/strings-bulk-delete.css: {}
+  js:
+    js/bulk-delete.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+    - core/drupal.tabledrag

@@ -11,3 +11,16 @@ pb_strings.strings_list:
       taxonomy_vocabulary:
         type: entity:taxonomy_vocabulary
         with_config_overrides: TRUE
+
+pb_strings.bulk_delete:
+  path: '/admin/structure/taxonomy/manage/{taxonomy_vocabulary}/delete-selected'
+  defaults:
+    _form: '\Drupal\pb_strings\Form\BulkDeleteForm'
+    _title: 'Delete selected terms'
+  requirements:
+    _custom_access: '\Drupal\pb_strings\Form\BulkDeleteForm::access'
+  options:
+    _admin_route: TRUE
+    parameters:
+      taxonomy_vocabulary:
+        type: entity:taxonomy_vocabulary

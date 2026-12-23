@@ -5,10 +5,14 @@
  * Hook implementations for the PB Strings module.
  */
 
+use Drupal\Core\Database\Query\AlterableInterface;
+use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Entity\EntityStorageException;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Render\Element;
 use Drupal\taxonomy\TermInterface;
+use Drupal\taxonomy\VocabularyInterface;
 
 /**
  * Implements hook_entity_presave() for taxonomy terms.
@@ -87,4 +91,313 @@ function _pb_strings_validate_unique_name(array &$form, FormStateInterface $form
       ['%unique_name' => $unique_name]
     ));
   }
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for taxonomy_overview_terms.
+ *
+ * Adds a search box and bulk delete to the core overview page of the Strings
+ * and Keywords vocabularies. The list itself stays the core form; filtering
+ * happens in pb_strings_query_taxonomy_term_access_alter().
+ */
+function pb_strings_form_taxonomy_overview_terms_alter(array &$form, FormStateInterface $form_state): void {
+  $vocabulary = $form_state->get(['taxonomy', 'vocabulary']);
+  if (!$vocabulary instanceof VocabularyInterface || !in_array($vocabulary->id(), _pb_strings_overview_vocabularies(), TRUE)) {
+    return;
+  }
+  $is_strings = $vocabulary->id() === 'strings';
+
+  $search = _pb_strings_overview_search();
+
+  $form['pb_strings_search'] = [
+    '#type' => 'container',
+    '#tree' => TRUE,
+    '#weight' => -100,
+    '#attributes' => ['class' => ['pb-strings-search']],
+    '#attached' => ['library' => ['pb_strings/overview_search']],
+    'search' => [
+      '#type' => 'search',
+      '#title' => t('Search'),
+      '#placeholder' => $is_strings ? t('Name or Full Name') : t('Name'),
+      '#default_value' => $search,
+      '#size' => 40,
+    ],
+    'actions' => [
+      '#type' => 'actions',
+      'submit' => [
+        '#type' => 'submit',
+        '#value' => t('Search'),
+        '#submit' => ['_pb_strings_overview_search_submit'],
+        '#limit_validation_errors' => [['pb_strings_search']],
+      ],
+    ],
+  ];
+
+  if ($search !== '') {
+    $form['pb_strings_search']['actions']['reset'] = [
+      '#type' => 'submit',
+      '#value' => t('Reset'),
+      '#submit' => ['_pb_strings_overview_search_reset'],
+      '#limit_validation_errors' => [],
+    ];
+    $form['terms']['#empty'] = $is_strings ? t('No strings match your search.') : t('No terms match your search.');
+  }
+
+  // Core adds hidden tid/parent/depth fields only with two or more rows and
+  // edit access. Posting a row without them (single row, or the bulk delete
+  // checkboxes without edit access) makes core's OverviewTerms::buildForm()
+  // read a missing 'term' key (PHP warnings) and drop the row, so add the
+  // same hidden fields core adds.
+  if (isset($form['terms'])) {
+    foreach (Element::children($form['terms']) as $key) {
+      $row = &$form['terms'][$key];
+      if (isset($row['#term']) && !isset($row['term']['tid'])) {
+        $term = $row['#term'];
+        $row['term']['tid'] = [
+          '#type' => 'hidden',
+          '#value' => $term->id(),
+          '#attributes' => ['class' => ['term-id']],
+        ];
+        $row['term']['parent'] = [
+          '#type' => 'hidden',
+          '#default_value' => $term->parents[0] ?? 0,
+          '#attributes' => ['class' => ['term-parent']],
+        ];
+        $row['term']['depth'] = [
+          '#type' => 'hidden',
+          '#default_value' => $term->depth ?? 0,
+          '#attributes' => ['class' => ['term-depth']],
+        ];
+      }
+      unset($row);
+    }
+  }
+
+  // Core Save renumbers weights from the loaded tree, which the search
+  // filters, so saving a filtered list would scramble the vocabulary order.
+  // While searching, remove reordering: Save, Reset to alphabetical, the
+  // drag handles and the weight column.
+  if ($search !== '' && isset($form['terms'])) {
+    unset($form['actions']['submit'], $form['actions']['reset_alphabetical']);
+    unset($form['terms']['#tabledrag'], $form['terms']['#header']['weight']);
+    // Core's term drag script expects the tabledrag removed above and throws
+    // without it.
+    $form['terms']['#attached']['library'] = array_values(array_diff($form['terms']['#attached']['library'] ?? [], ['taxonomy/drupal.taxonomy']));
+    unset($form['terms']['#attached']['drupalSettings']['taxonomy']);
+    foreach (Element::children($form['terms']) as $key) {
+      unset($form['terms'][$key]['weight']);
+      $form['terms'][$key]['#attributes']['class'] = array_diff($form['terms'][$key]['#attributes']['class'] ?? [], ['draggable']);
+    }
+    $form['help']['#access'] = FALSE;
+  }
+
+  // Bulk delete: a checkbox per row (first column), core "Select all" and a
+  // "Delete selected" button that opens a confirmation page.
+  $account = \Drupal::currentUser();
+  if (isset($form['terms']) && ($account->hasPermission('administer taxonomy') || $account->hasPermission('delete terms in ' . $vocabulary->id()))) {
+    $has_rows = FALSE;
+    foreach (Element::children($form['terms']) as $key) {
+      if (!isset($form['terms'][$key]['#term'])) {
+        continue;
+      }
+      $term = $form['terms'][$key]['#term'];
+      // Tabledrag keeps the indentation in a row's first cell, so move the
+      // term's indentation from the Name cell to the checkbox cell.
+      $indentation = $form['terms'][$key]['term']['#prefix'] ?? '';
+      $form['terms'][$key]['term']['#prefix'] = '';
+      $form['terms'][$key] = [
+        'pb_strings_select' => [
+          '#prefix' => $indentation,
+          '#type' => 'checkbox',
+          '#title' => t('Select @name', ['@name' => $term->label()]),
+          '#title_display' => 'invisible',
+          '#return_value' => $term->id(),
+          '#wrapper_attributes' => ['class' => ['pb-strings-select']],
+        ],
+      ] + $form['terms'][$key];
+      $has_rows = TRUE;
+    }
+
+    if ($has_rows) {
+      $form['terms']['#header'] = [
+        'pb_strings_select' => ['data' => '', 'class' => ['select-all']],
+      ] + $form['terms']['#header'];
+      $form['terms']['#attached']['library'][] = 'core/drupal.tableselect';
+      // Puts the checkbox before the drag handle in the first column.
+      $form['terms']['#attached']['library'][] = 'pb_strings/bulk_delete';
+
+      // Core adds the actions only when there are two or more rows.
+      $form['actions'] ??= ['#type' => 'actions', '#tree' => FALSE];
+      $form['actions']['pb_strings_delete'] = [
+        '#type' => 'submit',
+        '#value' => t('Delete selected'),
+        '#button_type' => 'danger',
+        '#validate' => ['_pb_strings_bulk_delete_validate'],
+        '#submit' => ['_pb_strings_bulk_delete_submit'],
+        '#limit_validation_errors' => [['terms']],
+      ];
+    }
+  }
+
+  $form['#cache']['contexts'][] = 'url.query_args:search';
+  $form['#cache']['contexts'][] = 'user.permissions';
+}
+
+/**
+ * Returns the term IDs ticked on the overview page.
+ */
+function _pb_strings_bulk_delete_selected(FormStateInterface $form_state): array {
+  $tids = [];
+  foreach ((array) $form_state->getValue('terms') as $values) {
+    if (!empty($values['pb_strings_select'])) {
+      $tids[] = (int) $values['pb_strings_select'];
+    }
+  }
+  return array_values(array_unique($tids));
+}
+
+/**
+ * Validation handler for the "Delete selected" button.
+ */
+function _pb_strings_bulk_delete_validate(array &$form, FormStateInterface $form_state): void {
+  if (!_pb_strings_bulk_delete_selected($form_state)) {
+    $form_state->setErrorByName('terms', t('Select at least one term to delete.'));
+  }
+}
+
+/**
+ * Submit handler: stores the selection and opens the confirmation page.
+ */
+function _pb_strings_bulk_delete_submit(array &$form, FormStateInterface $form_state): void {
+  $vid = $form_state->get(['taxonomy', 'vocabulary'])->id();
+  // Each selection gets its own key, so a selection made in another browser
+  // tab cannot replace the one a confirmation page is showing.
+  $selection = \Drupal::service('uuid')->generate();
+  \Drupal::service('tempstore.private')->get('pb_strings_bulk_delete')->set($vid . ':' . $selection, [
+    'tids' => _pb_strings_bulk_delete_selected($form_state),
+    'search' => _pb_strings_overview_search(),
+  ]);
+  $form_state->setRedirect('pb_strings.bulk_delete', ['taxonomy_vocabulary' => $vid], ['query' => ['selection' => $selection]]);
+}
+
+/**
+ * Batch operation: deletes one chunk of selected terms.
+ *
+ * Re-checks the vocabulary and delete access of every term.
+ */
+function _pb_strings_bulk_delete_batch_operation(string $vid, array $tids, array &$context): void {
+  $storage = \Drupal::entityTypeManager()->getStorage('taxonomy_term');
+  $terms = array_filter(
+    $storage->loadMultiple($tids),
+    static fn ($term) => $term->bundle() === $vid && $term->access('delete')
+  );
+  if ($terms) {
+    $storage->delete($terms);
+  }
+  $context['results']['deleted'] = ($context['results']['deleted'] ?? 0) + count($terms);
+}
+
+/**
+ * Batch finished callback for bulk delete.
+ */
+function _pb_strings_bulk_delete_batch_finished(bool $success, array $results, array $operations): void {
+  $messenger = \Drupal::messenger();
+  if (!$success) {
+    $messenger->addError(t('An error occurred while deleting the selected terms.'));
+  }
+  $deleted = $results['deleted'] ?? 0;
+  if ($deleted) {
+    $messenger->addStatus(\Drupal::translation()->formatPlural($deleted, 'Deleted 1 term.', 'Deleted @count terms.'));
+  }
+}
+
+/**
+ * Submit handler: reloads the overview filtered by the search text.
+ */
+function _pb_strings_overview_search_submit(array &$form, FormStateInterface $form_state): void {
+  $search = trim((string) $form_state->getValue(['pb_strings_search', 'search']));
+  $form_state->setRedirect(
+    'entity.taxonomy_vocabulary.overview_form',
+    ['taxonomy_vocabulary' => $form_state->get(['taxonomy', 'vocabulary'])->id()],
+    $search !== '' ? ['query' => ['search' => $search]] : []
+  );
+}
+
+/**
+ * Submit handler: reloads the unfiltered overview.
+ */
+function _pb_strings_overview_search_reset(array &$form, FormStateInterface $form_state): void {
+  $form_state->setRedirect(
+    'entity.taxonomy_vocabulary.overview_form',
+    ['taxonomy_vocabulary' => $form_state->get(['taxonomy', 'vocabulary'])->id()]
+  );
+}
+
+/**
+ * Implements hook_query_TAG_alter() for taxonomy_term_access.
+ *
+ * On the Strings or Keywords overview page with a search, limits the term tree
+ * that core loads (TermStorage::loadTree(), alias "t") to terms whose name
+ * (or, for Strings, Full Name) contains the search text. Core paging and
+ * drag-and-drop then work as usual.
+ */
+function pb_strings_query_taxonomy_term_access_alter(AlterableInterface $query): void {
+  if (!$query instanceof SelectInterface) {
+    return;
+  }
+  $tables = $query->getTables();
+  if (($tables['t']['table'] ?? NULL) !== 'taxonomy_term_field_data') {
+    return;
+  }
+
+  $route_match = \Drupal::routeMatch();
+  if ($route_match->getRouteName() !== 'entity.taxonomy_vocabulary.overview_form') {
+    return;
+  }
+  $vocabulary = $route_match->getParameter('taxonomy_vocabulary');
+  if (!$vocabulary instanceof VocabularyInterface || !in_array($vocabulary->id(), _pb_strings_overview_vocabularies(), TRUE)) {
+    return;
+  }
+
+  $search = _pb_strings_overview_search();
+  if ($search === '') {
+    return;
+  }
+
+  $database = \Drupal::database();
+  $like = '%' . $database->escapeLike($search) . '%';
+
+  $name_match = $database->select('taxonomy_term_field_data', 'sn')
+    ->fields('sn', ['tid'])
+    ->condition('sn.vid', $vocabulary->id())
+    ->condition('sn.name', $like, 'LIKE');
+
+  if ($vocabulary->id() !== 'strings') {
+    $query->condition('t.tid', $name_match, 'IN');
+    return;
+  }
+
+  $full_name_match = $database->select('taxonomy_term__field_string_full_name', 'sf')
+    ->fields('sf', ['entity_id'])
+    ->condition('sf.bundle', 'strings')
+    ->condition('sf.deleted', 0)
+    ->condition('sf.field_string_full_name_value', $like, 'LIKE');
+
+  $query->condition($query->orConditionGroup()
+    ->condition('t.tid', $name_match, 'IN')
+    ->condition('t.tid', $full_name_match, 'IN'));
+}
+
+/**
+ * Returns the trimmed search text from the current request.
+ */
+function _pb_strings_overview_search(): string {
+  return trim((string) \Drupal::request()->query->get('search', ''));
+}
+
+/**
+ * Returns the vocabularies whose overview page gets search and bulk delete.
+ */
+function _pb_strings_overview_vocabularies(): array {
+  return ['strings', 'keywords'];
 }

@@ -3,6 +3,7 @@ langcode: en
 status: true
 dependencies:
   config:
+    - field.storage.taxonomy_term.field_string_full_name
     - field.storage.taxonomy_term.field_unique_name
     - taxonomy.vocabulary.standard_deviation
     - taxonomy.vocabulary.strings
@@ -247,16 +248,14 @@ display:
     display_options:
       title: 'String API'
       fields:
-        name:
-          id: name
-          table: taxonomy_term_field_data
-          field: name
+        field_string_full_name:
+          id: field_string_full_name
+          table: taxonomy_term__field_string_full_name
+          field: field_string_full_name
           relationship: none
           group_type: group
           admin_label: ''
-          entity_type: taxonomy_term
-          entity_field: name
-          plugin_id: term_name
+          plugin_id: field
           label: ''
           exclude: false
           alter:
@@ -299,9 +298,8 @@ display:
           empty_zero: false
           hide_alter_empty: true
           click_sort_column: value
-          type: string
-          settings:
-            link_to_entity: false
+          type: basic_string
+          settings: {  }
           group_column: value
           group_columns: {  }
           group_rows: true
@@ -312,7 +310,6 @@ display:
           multi_type: separator
           separator: ', '
           field_api_classes: false
-          convert_spaces: false
         field_unique_name:
           id: field_unique_name
           table: taxonomy_term__field_unique_name
@@ -696,8 +693,8 @@ display:
             vid:
               alias: ''
               raw_output: false
-            name:
-              alias: ''
+            field_string_full_name:
+              alias: name
               raw_output: true
       defaults:
         title: false
@@ -732,6 +729,7 @@ display:
         - url
         - user.permissions
       tags:
+        - 'config:field.storage.taxonomy_term.field_string_full_name'
         - 'config:field.storage.taxonomy_term.field_unique_name'
   terms_rest_export:
     id: terms_rest_export
@@ -1419,16 +1417,14 @@ display:
     display_options:
       title: 'V2 String API'
       fields:
-        name:
-          id: name
-          table: taxonomy_term_field_data
-          field: name
+        field_string_full_name:
+          id: field_string_full_name
+          table: taxonomy_term__field_string_full_name
+          field: field_string_full_name
           relationship: none
           group_type: group
           admin_label: ''
-          entity_type: taxonomy_term
-          entity_field: name
-          plugin_id: term_name
+          plugin_id: field
           label: ''
           exclude: false
           alter:
@@ -1471,9 +1467,8 @@ display:
           empty_zero: false
           hide_alter_empty: true
           click_sort_column: value
-          type: string
-          settings:
-            link_to_entity: false
+          type: basic_string
+          settings: {  }
           group_column: value
           group_columns: {  }
           group_rows: true
@@ -1484,7 +1479,6 @@ display:
           multi_type: separator
           separator: ', '
           field_api_classes: false
-          convert_spaces: false
         field_unique_name:
           id: field_unique_name
           table: taxonomy_term__field_unique_name
@@ -1868,8 +1862,8 @@ display:
             vid:
               alias: ''
               raw_output: false
-            name:
-              alias: ''
+            field_string_full_name:
+              alias: name
               raw_output: true
       defaults:
         title: false
@@ -1904,6 +1898,7 @@ display:
         - url
         - user.permissions
       tags:
+        - 'config:field.storage.taxonomy_term.field_string_full_name'
         - 'config:field.storage.taxonomy_term.field_unique_name'
   vocabulary_rest_export:
     id: vocabulary_rest_export

@@ -101,15 +101,17 @@ class StringsTranslateForm extends FormBase {
 
     $query = $this->database->select('taxonomy_term_field_data', 'td');
     $query->leftJoin('taxonomy_term__field_unique_name', 'un', 'td.tid = un.entity_id AND un.deleted = 0');
-    $query->leftJoin('taxonomy_term_field_data', 'td_trans', 'td.tid = td_trans.tid AND td_trans.langcode = :td_trans_lang AND td_trans.default_langcode = 0', [':td_trans_lang' => $langcode]);
-    $query->fields('td', ['tid', 'name']);
+    $query->leftJoin('taxonomy_term__field_string_full_name', 'fn', 'td.tid = fn.entity_id AND fn.langcode = td.langcode AND fn.deleted = 0');
+    $query->leftJoin('taxonomy_term__field_string_full_name', 'fn_trans', 'td.tid = fn_trans.entity_id AND fn_trans.langcode = :fn_trans_lang AND fn_trans.deleted = 0', [':fn_trans_lang' => $langcode]);
+    $query->fields('td', ['tid']);
+    $query->addField('fn', 'field_string_full_name_value', 'full_name');
     $query->addField('un', 'field_unique_name_value', 'unique_name');
     $query->condition('td.vid', 'strings');
     $query->condition('td.default_langcode', 1);
 
     if (!empty($search)) {
       $pattern = '%' . $this->database->escapeLike($search) . '%';
-      $query->where('(td.name LIKE :src_pattern OR td_trans.name LIKE :trans_pattern)', [
+      $query->where('(fn.field_string_full_name_value LIKE :src_pattern OR fn_trans.field_string_full_name_value LIKE :trans_pattern)', [
         ':src_pattern' => $pattern,
         ':trans_pattern' => $pattern,
       ]);
@@ -159,7 +161,7 @@ class StringsTranslateForm extends FormBase {
       ];
 
       $form['strings'][$tid]['source'] = [
-        '#markup' => htmlspecialchars($row->name),
+        '#markup' => htmlspecialchars($row->full_name ?? ''),
       ];
 
       $form['strings'][$tid]['translation'] = [
@@ -233,11 +235,15 @@ class StringsTranslateForm extends FormBase {
           $term->removeTranslation($langcode);
         }
         else {
-          $translation->set('name', $new_translation);
+          $translation->set('field_string_full_name', $new_translation);
         }
       }
       elseif (!empty($new_translation)) {
-        $translation = $term->addTranslation($langcode, ['name' => $new_translation]);
+        // The term name holds the unique name, the same in every language.
+        $translation = $term->addTranslation($langcode, [
+          'name' => $term->getName(),
+          'field_string_full_name' => $new_translation,
+        ]);
       }
       else {
         continue;
@@ -265,7 +271,7 @@ class StringsTranslateForm extends FormBase {
    *   The language code to load translations for.
    *
    * @return array
-   *   Associative array of tid => translated name value.
+   *   Associative array of tid => translated Full Name value.
    */
   protected function loadTranslations(array $tids, string $langcode): array {
     if (empty($tids)) {
@@ -273,7 +279,9 @@ class StringsTranslateForm extends FormBase {
     }
 
     $query = $this->database->select('taxonomy_term_field_data', 'td');
-    $query->fields('td', ['tid', 'name']);
+    $query->leftJoin('taxonomy_term__field_string_full_name', 'fn', 'td.tid = fn.entity_id AND fn.langcode = td.langcode AND fn.deleted = 0');
+    $query->fields('td', ['tid']);
+    $query->addField('fn', 'field_string_full_name_value', 'full_name');
     $query->condition('td.tid', $tids, 'IN');
     $query->condition('td.langcode', $langcode);
     $query->condition('td.default_langcode', 0);
