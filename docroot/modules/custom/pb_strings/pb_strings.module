@@ -118,7 +118,7 @@ function pb_strings_form_taxonomy_overview_terms_alter(array &$form, FormStateIn
     'search' => [
       '#type' => 'search',
       '#title' => t('Search'),
-      '#placeholder' => $is_strings ? t('Name or Full Name') : t('Name'),
+      '#placeholder' => $is_strings ? t('Name or String Full Name') : t('Name'),
       '#default_value' => $search,
       '#size' => 40,
     ],

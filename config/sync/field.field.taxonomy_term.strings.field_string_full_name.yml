@@ -14,9 +14,9 @@ id: taxonomy_term.strings.field_string_full_name
 field_name: field_string_full_name
 entity_type: taxonomy_term
 bundle: strings
-label: 'Full Name'
+label: 'String Full Name'
 description: ''
-required: false
+required: true
 translatable: true
 default_value: {  }
 default_value_callback: ''
