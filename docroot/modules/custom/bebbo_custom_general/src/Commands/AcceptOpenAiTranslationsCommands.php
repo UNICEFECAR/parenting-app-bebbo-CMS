@@ -10,7 +10,7 @@ use Drush\Commands\DrushCommands;
 use Psr\Log\LoggerInterface;
 
 /**
- * Drush command to accept and publish existing OpenAI ws-sm translations.
+ * Drush command to accept OpenAI ws-sm job items waiting for review.
  */
 class AcceptOpenAiTranslationsCommands extends DrushCommands {
 
@@ -105,7 +105,8 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
    * form does when a state is chosen and "Save as completed" is clicked.
    * The state is "Published" only when the node's Samoa-English (ws-en)
    * translation is published; otherwise it is "Draft".
-   * New translations are not affected.
+   * Only nodes with no ws-sm translation yet get one; existing ws-sm
+   * translations are never changed.
    *
    * Each translation is saved as the Owner of its job, as if that user had
    * clicked "Save as completed": the TMGMT revision patch sets the node and
@@ -113,9 +114,9 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
    * or anonymous are skipped.
    *
    * Items are also skipped, and left in "needs review", when the node's ws-sm
-   * translation is already published, or when the node has more than one
-   * item in "needs review". An item that fails is logged and the run goes on
-   * with the next one. Skipped and failed items are also written to the
+   * translation already exists (in any state), or when the node has more than
+   * one item in "needs review". An item that fails is logged and the run goes
+   * on with the next one. Skipped and failed items are also written to the
    * bebbo_custom_general log channel.
    *
    * @param array $options
@@ -165,8 +166,8 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
           $skipped++;
           continue;
         }
-        if ($this->hasPublishedTranslation($node, self::TARGET_LANGCODE)) {
-          $this->logSkip($label, 'the ' . self::TARGET_LANGCODE . ' translation is already published');
+        if ($node->hasTranslation(self::TARGET_LANGCODE)) {
+          $this->logSkip($label, 'the node already has a ' . self::TARGET_LANGCODE . ' translation');
           $skipped++;
           continue;
         }
@@ -193,9 +194,10 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
           $error = $accepted ? '' : $this->getErrorMessages($item);
         }
         catch (\Throwable $e) {
-          // The item stays in "needs review", but #moderation_state is
-          // already saved on it. An \Exception in the node save is rolled
-          // back; a PHP \Error is not, so check the node of a failed item.
+          // The item stays in "needs review"; #moderation_state was only set
+          // in memory, as updateData() does not save the item. An \Exception
+          // in the node save is rolled back; a PHP \Error is not, so check
+          // the node of a failed item.
           $accepted = FALSE;
           $error = get_class($e) . ': ' . $e->getMessage();
         }
