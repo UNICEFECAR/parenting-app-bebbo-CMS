@@ -10,7 +10,7 @@ use Drush\Commands\DrushCommands;
 use Psr\Log\LoggerInterface;
 
 /**
- * Drush command to accept and publish existing OpenAI ws-sm translations.
+ * Drush command to accept OpenAI ws-sm job items waiting for review.
  */
 class AcceptOpenAiTranslationsCommands extends DrushCommands {
 
@@ -30,9 +30,19 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
   const TRANSLATOR = 'open_ai';
 
   /**
-   * Moderation state the translations are saved in.
+   * Language whose published state decides the target's moderation state.
+   */
+  const FILTER_LANGCODE = 'ws-en';
+
+  /**
+   * Moderation state when the node's FILTER_LANGCODE translation is published.
    */
   const NEW_STATE = 'published';
+
+  /**
+   * Moderation state for all other translations.
+   */
+  const DRAFT_STATE = 'draft';
 
   /**
    * Number of job items loaded at a time.
@@ -92,8 +102,11 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
    *
    * One-time process for the Bebbo Pacific site. For each OpenAI job item with
    * target language ws-sm in "needs review", does what the job item review
-   * form does when "Published" is chosen and "Save as completed" is clicked.
-   * New translations are not affected.
+   * form does when a state is chosen and "Save as completed" is clicked.
+   * The state is "Published" only when the node's Samoa-English (ws-en)
+   * translation is published; otherwise it is "Draft".
+   * Only nodes with no ws-sm translation yet get one; existing ws-sm
+   * translations are never changed.
    *
    * Each translation is saved as the Owner of its job, as if that user had
    * clicked "Save as completed": the TMGMT revision patch sets the node and
@@ -101,9 +114,9 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
    * or anonymous are skipped.
    *
    * Items are also skipped, and left in "needs review", when the node's ws-sm
-   * translation is already published, or when the node has more than one
-   * item in "needs review". An item that fails is logged and the run goes on
-   * with the next one. Skipped and failed items are also written to the
+   * translation already exists (in any state), or when the node has more than
+   * one item in "needs review". An item that fails is logged and the run goes
+   * on with the next one. Skipped and failed items are also written to the
    * bebbo_custom_general log channel.
    *
    * @param array $options
@@ -114,7 +127,7 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
    * @usage drush -l bebbopacific.app bebbo:accept-openai-ws-sm
    *   Dry run: list the job items that would be accepted.
    * @usage drush -l bebbopacific.app bebbo:accept-openai-ws-sm --execute
-   *   Accept the job items and publish the translations.
+   *   Accept the job items; publish those published in ws-en, others draft.
    */
   public function accept(array $options = ['execute' => FALSE]): int {
     if ($this->sitePath !== self::SITE_PATH) {
@@ -153,8 +166,8 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
           $skipped++;
           continue;
         }
-        if ($this->hasPublishedTranslation($node)) {
-          $this->logSkip($label, 'the ' . self::TARGET_LANGCODE . ' translation is already published');
+        if ($node->hasTranslation(self::TARGET_LANGCODE)) {
+          $this->logSkip($label, 'the node already has a ' . self::TARGET_LANGCODE . ' translation');
           $skipped++;
           continue;
         }
@@ -165,23 +178,26 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
           continue;
         }
         $label .= " as user {$owner->id()} ({$owner->getAccountName()})";
+        $state = $this->hasPublishedTranslation($node, self::FILTER_LANGCODE) ? self::NEW_STATE : self::DRAFT_STATE;
+        $label .= ", state '$state'";
         if ($dry_run) {
-          $this->logger()->notice("WOULD ACCEPT $label, state '" . self::NEW_STATE . "'");
+          $this->logger()->notice("WOULD ACCEPT $label");
           $done++;
           continue;
         }
 
         $this->accountSwitcher->switchTo($owner);
         try {
-          // Same key the review form sets when "Published" is picked.
-          $item->updateData(['#moderation_state'], [self::NEW_STATE], TRUE);
+          // Same key the review form sets when a state is picked.
+          $item->updateData(['#moderation_state'], [$state], TRUE);
           $accepted = $item->acceptTranslation();
           $error = $accepted ? '' : $this->getErrorMessages($item);
         }
         catch (\Throwable $e) {
-          // The item stays in "needs review", but #moderation_state is
-          // already saved on it. An \Exception in the node save is rolled
-          // back; a PHP \Error is not, so check the node of a failed item.
+          // The item stays in "needs review"; #moderation_state was only set
+          // in memory, as updateData() does not save the item. An \Exception
+          // in the node save is rolled back; a PHP \Error is not, so check
+          // the node of a failed item.
           $accepted = FALSE;
           $error = get_class($e) . ': ' . $e->getMessage();
         }
@@ -259,17 +275,19 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
   }
 
   /**
-   * Checks whether the node's target translation is already published.
+   * Checks whether a translation of the node is published.
    *
    * @param \Drupal\node\NodeInterface $node
    *   The node, in its default revision.
+   * @param string $langcode
+   *   The language of the translation.
    *
    * @return bool
-   *   TRUE if the target translation exists and is published.
+   *   TRUE if the translation exists and is published.
    */
-  protected function hasPublishedTranslation(NodeInterface $node): bool {
-    return $node->hasTranslation(self::TARGET_LANGCODE)
-      && $node->getTranslation(self::TARGET_LANGCODE)->isPublished();
+  protected function hasPublishedTranslation(NodeInterface $node, string $langcode): bool {
+    return $node->hasTranslation($langcode)
+      && $node->getTranslation($langcode)->isPublished();
   }
 
   /**
