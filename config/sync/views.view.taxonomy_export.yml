@@ -766,7 +766,7 @@ display:
               alias: name
               raw_output: true
             field_string_full_name:
-              alias: full_name
+              alias: string_full_name
               raw_output: true
             field_unique_name:
               alias: child_gender
