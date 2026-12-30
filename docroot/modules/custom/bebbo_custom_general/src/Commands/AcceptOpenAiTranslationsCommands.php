@@ -114,9 +114,10 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
    * or anonymous are skipped.
    *
    * Items are also skipped, and left in "needs review", when the node's ws-sm
-   * translation already exists (in any state), or when the node has more than
-   * one item in "needs review". An item that fails is logged and the run goes
-   * on with the next one. Skipped and failed items are also written to the
+   * translation already exists (in any state, in the default or a pending
+   * revision), or when the node has more than one item in "needs review".
+   * An item that fails is logged and the run goes on with the next one.
+   * Skipped and failed items are also written to the
    * bebbo_custom_general log channel.
    *
    * @param array $options
@@ -166,7 +167,7 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
           $skipped++;
           continue;
         }
-        if ($node->hasTranslation(self::TARGET_LANGCODE)) {
+        if ($this->hasTargetTranslation($node)) {
           $this->logSkip($label, 'the node already has a ' . self::TARGET_LANGCODE . ' translation');
           $skipped++;
           continue;
@@ -272,6 +273,33 @@ class AcceptOpenAiTranslationsCommands extends DrushCommands {
       ->conditionAggregate('tjiid', 'COUNT', 1, '>')
       ->execute();
     return array_fill_keys(array_column($rows, 'item_id'), TRUE);
+  }
+
+  /**
+   * Checks whether the node has a TARGET_LANGCODE translation.
+   *
+   * Checks the latest revision as well as the default one, so a translation
+   * that exists only in a pending (draft) revision is found too. TMGMT saves
+   * on the default revision, which would overwrite that pending translation.
+   *
+   * @param \Drupal\node\NodeInterface $node
+   *   The node, in its default revision.
+   *
+   * @return bool
+   *   TRUE if the default or the latest revision has the translation.
+   */
+  protected function hasTargetTranslation(NodeInterface $node): bool {
+    if ($node->hasTranslation(self::TARGET_LANGCODE)) {
+      return TRUE;
+    }
+    /** @var \Drupal\node\NodeStorageInterface $node_storage */
+    $node_storage = $this->entityTypeManager->getStorage('node');
+    $latest_id = $node_storage->getLatestRevisionId($node->id());
+    if (!$latest_id || $latest_id == $node->getRevisionId()) {
+      return FALSE;
+    }
+    $latest = $node_storage->loadRevision($latest_id);
+    return $latest instanceof NodeInterface && $latest->hasTranslation(self::TARGET_LANGCODE);
   }
 
   /**
