@@ -4,6 +4,7 @@ status: true
 dependencies:
   config:
     - field.field.taxonomy_term.strings.feeds_item
+    - field.field.taxonomy_term.strings.field_string_full_name
     - field.field.taxonomy_term.strings.field_unique_name
     - taxonomy.vocabulary.strings
   module:
@@ -19,6 +20,13 @@ content:
     settings: {  }
     third_party_settings: {  }
     weight: 0
+    region: content
+  field_string_full_name:
+    type: basic_string
+    label: above
+    settings: {  }
+    third_party_settings: {  }
+    weight: 2
     region: content
   field_unique_name:
     type: string

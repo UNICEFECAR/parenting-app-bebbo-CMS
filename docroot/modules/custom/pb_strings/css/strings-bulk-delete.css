@@ -1,0 +1,10 @@
+/**
+ * @file
+ * Bulk delete checkbox column on the Strings/Keywords overview.
+ */
+
+/* Gin shifts "Select all" right to clear a drag handle placed before the row
+   checkboxes. Here the checkbox comes first, so line it up with the rows. */
+table#taxonomy:has(td.pb-strings-select .form-checkbox) thead th.select-all .form-checkbox {
+  margin-inline-start: 0;
+}

@@ -1,0 +1,22 @@
+/**
+ * @file
+ * Search box on the Strings vocabulary overview page.
+ */
+
+.pb-strings-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-block-end: 1rem;
+}
+
+.pb-strings-search .form-item,
+.pb-strings-search .form-actions {
+  margin-block: 0;
+}
+
+/* Admin themes add vertical margins to buttons; keep them level with the input. */
+#taxonomy-overview-terms .pb-strings-search .form-actions .button {
+  margin-block: 0;
+}
